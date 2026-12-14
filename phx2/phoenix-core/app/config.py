@@ -1,0 +1,20 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    PROJECT_NAME: str = "Phoenix Core API"
+    DATABASE_URL: str = "sqlite+aiosqlite:///./phoenix_core.db"
+    JWT_SECRET_KEY: str = "CHANGE_THIS_SECRET_KEY"
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 10080
+
+    RPC_URL: str = "https://bsc-dataseed.binance.org/"
+    TOKEN_CONTRACT_ADDRESS: str = "0xb23Bbd84ee9F220374ec6EdC2d9ee6CDeA127899"
+    TREASURY_WALLET_ADDRESS: str = "0x108681C6eA42F0612D17Ff3Fb3698fc972119ab2"
+    MONTHLY_PRICE_USD: float = 3.0
+    YEARLY_PRICE_USD: float = 21.0
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+
+settings = Settings()

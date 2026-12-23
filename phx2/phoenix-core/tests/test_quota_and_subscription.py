@@ -1,5 +1,8 @@
 import asyncio
+import os
 from datetime import datetime, timedelta, timezone
+
+os.environ.setdefault("JWT_SECRET_KEY", "test-only-secret-key-with-at-least-32-characters")
 
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -34,12 +37,13 @@ def test_quota_is_persistent_and_stops_at_limit(tmp_path):
             await session.commit()
             user_id = user.id
 
-        async with sessions() as session:
-            assert await consume_quota(session, user_id, "agent", 2) == 1
-        async with sessions() as session:
-            assert await consume_quota(session, user_id, "agent", 2) == 2
-        async with sessions() as session:
-            assert await consume_quota(session, user_id, "agent", 2) is None
+        async def attempt():
+            async with sessions() as session:
+                return await consume_quota(session, user_id, "agent", 2)
+
+        results = await asyncio.gather(*(attempt() for _ in range(8)))
+        assert sorted(value for value in results if value is not None) == [1, 2]
+        assert sum(value is None for value in results) == 6
 
         # A new DB session sees the persisted value; media quota is independent.
         async with sessions() as session:

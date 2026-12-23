@@ -3,7 +3,9 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
+import sys
 import time
 from datetime import datetime, timezone
 import httpx
@@ -82,8 +84,10 @@ def safe_path(rel_path: str) -> str | None:
     cleaned = rel_path.strip().lstrip("/\\")
     if not cleaned:
         return None
-    full = os.path.abspath(os.path.join(PROJECT_ROOT, cleaned))
-    if full != PROJECT_ROOT and not full.startswith(PROJECT_ROOT + os.sep):
+    # Resolve symlinks before enforcing the project boundary.
+    root = os.path.realpath(PROJECT_ROOT)
+    full = os.path.realpath(os.path.join(root, cleaned))
+    if full != root and not full.startswith(root + os.sep):
         return None
     return full
 
@@ -150,24 +154,37 @@ def list_files_tool() -> str:
 
 def run_test_tool(cmd: str) -> str:
     cleaned = cmd.strip()
-    if not any(cleaned.startswith(prefix) for prefix in ALLOWED_RUN_PREFIXES):
-        return f"[RUN_BLOCKED] دستور مجاز نیست: {cleaned}"
+    try:
+        parts = shlex.split(cleaned, posix=(os.name != "nt"))
+    except ValueError:
+        return f"[RUN_BLOCKED] دستور نامعتبر است: {cleaned}"
+
+    # Only allow fixed test-runner commands; never pass user text to a shell.
+    if parts in (["pytest"], ["pytest", "-q"]):
+        argv = [sys.executable, "-m", "pytest", *parts[1:]]
+    elif parts in (["python", "-m", "pytest"], ["python", "-m", "pytest", "-q"]):
+        argv = [sys.executable, "-m", "pytest", *parts[3:]]
+    elif parts == ["python", "-m", "unittest"]:
+        argv = [sys.executable, "-m", "unittest"]
+    else:
+        return f"[RUN_BLOCKED] فقط اجرای استاندارد pytest/unittest مجاز است: {cleaned}"
+
     try:
         proc = subprocess.run(
-            cleaned,
-            shell=True,
+            argv,
+            shell=False,
             cwd=PROJECT_ROOT,
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
             timeout=90,
+            check=False,
         )
         out = (proc.stdout or "") + "\n" + (proc.stderr or "")
-        return f"[EXIT={proc.returncode}] {cleaned}\n{out.strip()[:2500]}"
+        return f"[EXIT={proc.returncode}] {' '.join(argv)}\n{out.strip()[:2500]}"
     except Exception as exc:
         return f"[RUN_ERR] {exc}"
-
 
 def ensure_checklist() -> str:
     full = safe_path(CHECKLIST_FILE)

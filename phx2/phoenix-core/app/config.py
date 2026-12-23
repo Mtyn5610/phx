@@ -15,6 +15,13 @@ class Settings(BaseSettings):
     MONTHLY_PRICE_USD: float = 3.0
     YEARLY_PRICE_USD: float = 21.0
 
+    # Exact payment amounts in TOKEN units, not USD. Leave unset until the
+    # token's value/peg has been independently confirmed; verification fails closed.
+    MONTHLY_TOKEN_AMOUNT: str | None = None
+    YEARLY_TOKEN_AMOUNT: str | None = None
+    EXPECTED_CHAIN_ID: int = 56
+    REQUIRED_PAYMENT_CONFIRMATIONS: int = 15
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 

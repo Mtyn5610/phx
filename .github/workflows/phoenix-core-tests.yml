@@ -16,6 +16,7 @@ jobs:
         working-directory: phx2/phoenix-core
     env:
       JWT_SECRET_KEY: ci-only-secret-key-with-at-least-32-characters
+      PYTHONPATH: .
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

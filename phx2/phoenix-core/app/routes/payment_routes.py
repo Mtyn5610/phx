@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import asyncio
+import re
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
@@ -26,11 +27,40 @@ ERC20_ABI = [
         "type": "function",
     }
 ]
-ERC20_TRANSFER_TOPIC = Web3.keccak(text="Transfer(address,address,uint256)").hex()
+ERC20_TRANSFER_TOPIC = Web3.to_hex(
+    Web3.keccak(text="Transfer(address,address,uint256)")
+).lower()
+TX_HASH_PATTERN = re.compile(r"^0x[0-9a-fA-F]{64}$")
 
 
 def _to_hex(value) -> str:
     return Web3.to_hex(value).lower()
+
+
+def _is_valid_tx_hash(tx_hash: str) -> bool:
+    return isinstance(tx_hash, str) and TX_HASH_PATTERN.fullmatch(tx_hash) is not None
+
+
+def _parse_chain_id(value) -> int:
+    """Accept Web3's integer chain id and explicit decimal/hex strings."""
+    try:
+        if isinstance(value, str):
+            return int(value, 16) if value.lower().startswith("0x") else int(value)
+        return int(value)
+    except (TypeError, ValueError):
+        raise ValueError("Transaction has no valid chain id")
+
+
+def _configured_token_amount(plan_type: str) -> str:
+    if plan_type == "monthly":
+        amount = settings.MONTHLY_TOKEN_AMOUNT
+    elif plan_type == "yearly":
+        amount = settings.YEARLY_TOKEN_AMOUNT
+    else:
+        raise ValueError("Unsupported subscription plan")
+    if amount is None or not str(amount).strip():
+        raise ValueError(f"{plan_type.capitalize()} token amount is not configured")
+    return str(amount).strip()
 
 
 def _expected_token_units(amount: str, decimals: int) -> int:
@@ -40,6 +70,8 @@ def _expected_token_units(amount: str, decimals: int) -> int:
         raise ValueError("Invalid configured token amount")
     if not value.is_finite() or value <= 0:
         raise ValueError("Configured token amount must be positive")
+    if not 0 <= decimals <= 36:
+        raise ValueError("Invalid token decimals")
     scaled = value * (Decimal(10) ** decimals)
     if scaled != scaled.to_integral_value():
         raise ValueError("Configured token amount has too many decimal places")
@@ -48,37 +80,33 @@ def _expected_token_units(amount: str, decimals: int) -> int:
 
 def _verify_receipt_payment(w3: Web3, tx_hash: str, plan_type: str) -> tuple[int, str]:
     """Return exact token base units and sender after strict on-chain checks."""
-    amount_config = (
-        settings.MONTHLY_TOKEN_AMOUNT if plan_type == "monthly"
-        else settings.YEARLY_TOKEN_AMOUNT
-    )
-    if amount_config is None:
-        raise ValueError("Token amount is not configured")
+    amount_config = _configured_token_amount(plan_type)
 
-    if not Web3.is_hex(tx_hash) or len(tx_hash) != 66:
+    if not _is_valid_tx_hash(tx_hash):
         raise ValueError("Invalid transaction hash")
 
     contract_address = Web3.to_checksum_address(settings.TOKEN_CONTRACT_ADDRESS)
     treasury_address = Web3.to_checksum_address(settings.TREASURY_WALLET_ADDRESS)
     receipt = w3.eth.get_transaction_receipt(tx_hash)
-    if not receipt or receipt.get("status") != 1:
+    if not receipt or int(receipt.get("status", 0)) != 1:
         raise ValueError("Transaction failed or receipt missing")
 
     tx = w3.eth.get_transaction(tx_hash)
-    if int(tx.get("chainId", -1)) != settings.EXPECTED_CHAIN_ID:
+    if _parse_chain_id(tx.get("chainId")) != settings.EXPECTED_CHAIN_ID:
         raise ValueError("Unexpected chain")
-    if tx.get("to") is None or tx["to"].lower() != contract_address.lower():
+    tx_to = tx.get("to")
+    if not tx_to or tx_to.lower() != contract_address.lower():
         # Only direct calls to the configured ERC-20 contract are accepted.
         raise ValueError("Transaction did not call configured token contract")
-    latest_block = w3.eth.block_number
-    confirmations = latest_block - int(receipt["blockNumber"]) + 1
-    if confirmations < settings.REQUIRED_PAYMENT_CONFIRMATIONS:
+
+    receipt_block = int(receipt["blockNumber"])
+    latest_block = int(w3.eth.block_number)
+    confirmations = latest_block - receipt_block + 1
+    if receipt_block < 0 or confirmations < settings.REQUIRED_PAYMENT_CONFIRMATIONS:
         raise ValueError("Transaction is not sufficiently confirmed")
 
     token = w3.eth.contract(address=contract_address, abi=ERC20_ABI)
     decimals = int(token.functions.decimals().call())
-    if not 0 <= decimals <= 36:
-        raise ValueError("Invalid token decimals")
     expected_units = _expected_token_units(amount_config, decimals)
 
     tx_sender = Web3.to_checksum_address(tx["from"])
@@ -88,12 +116,13 @@ def _verify_receipt_payment(w3: Web3, tx_hash: str, plan_type: str) -> tuple[int
         if log.get("address", "").lower() != contract_address.lower():
             continue
         topics = log.get("topics", [])
-        if len(topics) != 3 or _to_hex(topics[0]) != ERC20_TRANSFER_TOPIC.lower():
+        if len(topics) != 3 or _to_hex(topics[0]) != ERC20_TRANSFER_TOPIC:
             continue
         sender = Web3.to_checksum_address("0x" + _to_hex(topics[1])[-40:])
         recipient = Web3.to_checksum_address("0x" + _to_hex(topics[2])[-40:])
         if recipient == treasury_address and sender == tx_sender:
-            total_units += int(log["data"], 16) if isinstance(log["data"], str) else int.from_bytes(log["data"], "big")
+            data = log["data"]
+            total_units += int(data, 16) if isinstance(data, str) else int.from_bytes(data, "big")
             matching_senders.add(sender)
 
     if total_units != expected_units:
@@ -112,15 +141,17 @@ async def verify_token_payment(
     lang: str = Depends(get_lang),
 ):
     tx_hash = body.tx_hash.strip().lower()
-    if not Web3.is_hex(tx_hash) or len(tx_hash) != 66:
+    if not _is_valid_tx_hash(tx_hash):
         raise HTTPException(status_code=400, detail=await get_msg("tx_not_found", lang))
 
     existing = await db.execute(select(PaymentTransaction).where(PaymentTransaction.tx_hash == tx_hash))
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=400, detail=await get_msg("tx_already_used", lang))
 
-    if not settings.MONTHLY_TOKEN_AMOUNT or not settings.YEARLY_TOKEN_AMOUNT:
-        raise HTTPException(status_code=503, detail="Token payment amounts are not configured")
+    try:
+        _configured_token_amount(body.plan_type)
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
 
     w3 = Web3(Web3.HTTPProvider(settings.RPC_URL, request_kwargs={"timeout": 12}))
     try:

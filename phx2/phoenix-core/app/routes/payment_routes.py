@@ -67,8 +67,8 @@ def _verify_receipt_payment(w3: Web3, tx_hash: str, plan_type: str) -> tuple[int
     tx = w3.eth.get_transaction(tx_hash)
     if int(tx.get("chainId", -1)) != settings.EXPECTED_CHAIN_ID:
         raise ValueError("Unexpected chain")
-    if receipt.get("to") is not None and receipt.get("to").lower() != contract_address.lower():
-        # Direct ERC-20 transfer calls must target the configured token contract.
+    if tx.get("to") is None or tx["to"].lower() != contract_address.lower():
+        # Only direct calls to the configured ERC-20 contract are accepted.
         raise ValueError("Transaction did not call configured token contract")
     latest_block = w3.eth.block_number
     confirmations = latest_block - int(receipt["blockNumber"]) + 1

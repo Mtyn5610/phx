@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
+
 from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
+
 from app.database import Base
 
 
@@ -17,13 +19,31 @@ class User(Base):
 
     @property
     def is_subscribed(self) -> bool:
-        if not self.subscription_expires_at:
+        """Return subscription status using UTC, including SQLite's naive datetimes."""
+        expires_at = self.subscription_expires_at
+        if expires_at is None:
             return False
-        now = datetime.now(timezone.utc)
-        expires = self.subscription_expires_at
-        if expires.tzinfo is None:
-            expires = expires.replace(tzinfo=timezone.utc)
-        return expires > now
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        else:
+            expires_at = expires_at.astimezone(timezone.utc)
+        return expires_at > datetime.now(timezone.utc)
+
+
+class UserQuota(Base):
+    """Persistent counters used to enforce free-tier limits atomically."""
+
+    __tablename__ = "user_quotas"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    agent_requests_used: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    media_requests_used: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc), nullable=False
+    )
 
 
 class EncryptedVaultBackup(Base):

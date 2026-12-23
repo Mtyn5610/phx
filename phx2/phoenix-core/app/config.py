@@ -19,8 +19,8 @@ class Settings(BaseSettings):
     # token's value/peg has been independently confirmed; verification fails closed.
     MONTHLY_TOKEN_AMOUNT: str | None = None
     YEARLY_TOKEN_AMOUNT: str | None = None
-    EXPECTED_CHAIN_ID: int = 56
-    REQUIRED_PAYMENT_CONFIRMATIONS: int = 15
+    EXPECTED_CHAIN_ID: int = Field(default=56, ge=1)
+    REQUIRED_PAYMENT_CONFIRMATIONS: int = Field(default=15, ge=1, le=100000)
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

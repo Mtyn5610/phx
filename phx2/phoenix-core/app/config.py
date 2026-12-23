@@ -1,10 +1,11 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Phoenix Core API"
     DATABASE_URL: str = "sqlite+aiosqlite:///./phoenix_core.db"
-    JWT_SECRET_KEY: str = "CHANGE_THIS_SECRET_KEY"
+    JWT_SECRET_KEY: str = Field(min_length=32)
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 10080
 

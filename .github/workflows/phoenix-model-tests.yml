@@ -1,0 +1,30 @@
+name: Phoenix scratch model tests
+
+on:
+  push:
+    paths:
+      - "phx2/phoenix-model/**"
+      - ".github/workflows/phoenix-model-tests.yml"
+  pull_request:
+    paths:
+      - "phx2/phoenix-model/**"
+      - ".github/workflows/phoenix-model-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  cpu-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: phx2/phoenix-model
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install safetensors==0.6.2
+      - run: python -m unittest discover -s tests -v

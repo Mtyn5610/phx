@@ -20,3 +20,27 @@ For optional Python execution, install Docker, build the local sandbox image
 `api_client.py` provides explicit authenticated API calls, including wallet claim
 messages and ciphertext-only backup synchronization. It does not send transactions.
 See [PROVIDERS.md](PROVIDERS.md) and [VAULT.md](VAULT.md) before connecting external services.
+
+## Optional local language model
+
+The default remains rule-based. To enable general/coding chat, configure a
+trusted **local-only** Ollama service on `127.0.0.1:11434`, disable its cloud
+features (`OLLAMA_NO_CLOUD=1` or `disable_ollama_cloud` in the server
+configuration; restart and verify the logs), and choose an already-installed
+local model. See [Ollama local-only configuration](https://docs.ollama.com/faq).
+Then run:
+
+```sh
+python main_client.py --local-model YOUR_INSTALLED_MODEL
+```
+
+The client asks for explicit session consent. Only recent accepted model chat
+turns in this session are sent to the loopback service; the encrypted vault,
+saved preferences and previous-session history are not automatically included by the
+adapter. Avoid entering secrets in chat because current prompts are transmitted. `/reset` clears the in-memory session context, not the vault.
+Model output is text only, passes the existing limited local guardrails, and
+never authorizes tools or executes code. Requests are bounded, redirects and
+environment proxies are disabled, and connection/format failures are explicit.
+The application cannot independently verify whether a trusted local server is
+forwarding requests; keep that service offline. Model quality, actual local
+inference and comprehensive semantic moderation still require validation.

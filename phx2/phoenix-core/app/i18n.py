@@ -1,6 +1,7 @@
 from fastapi import Header
 
 BASE_MESSAGES: dict[str, str] = {
+    "invalid_request": "Invalid request data.",
     "email_exists": "This email is already registered.",
     "invalid_credentials": "Invalid email or password.",
     "invalid_token": "Invalid or expired authentication token.",
@@ -22,6 +23,7 @@ BASE_MESSAGES: dict[str, str] = {
 }
 
 PERSIAN_OVERRIDES: dict[str, str] = {
+    "invalid_request": "اطلاعات درخواست نامعتبر است.",
     "email_exists": "این ایمیل قبلاً ثبت شده است.",
     "invalid_credentials": "ایمیل یا رمز عبور اشتباه است.",
     "invalid_token": "توکن احراز هویت نامعتبر یا منقضی شده است.",

@@ -16,7 +16,7 @@ class PhoenixLocalMemory:
     def __init__(
         self,
         storage_path: str | Path = "phoenix_local_memory.enc",
-        passphrase: str = "phoenix-local-dev-key",
+        passphrase: str | None = None,
         vault: LocalPrivacyVault | None = None,
     ) -> None:
         self.storage_path = Path(storage_path)

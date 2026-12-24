@@ -5,9 +5,13 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
+# Windows Flutter is a .bat launcher; resolve the exact SDK executable via PATHEXT.
+flutter = shutil.which("flutter") or shutil.which("flutter.bat")
+if flutter is None:
+    raise SystemExit("Flutter SDK not found on PATH")
 with tempfile.TemporaryDirectory() as tmp:
     project = Path(tmp) / "phoenix_app"
-    subprocess.run(["flutter", "create", "--no-pub", "--platforms=android,ios,windows",
+    subprocess.run([flutter, "create", "--no-pub", "--platforms=android,ios,windows",
                     "--project-name=phoenix_app", "--org=org.phoenixapp", str(project)],
                    check=True, shell=False)
     for platform in ("android", "ios", "windows"):

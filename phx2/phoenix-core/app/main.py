@@ -1,7 +1,9 @@
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException
-from pydantic import BaseModel
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import get_current_user
@@ -23,6 +25,23 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title=settings.PROJECT_NAME, lifespan=lifespan)
 
+
+@app.middleware("http")
+async def prevent_sensitive_response_caching(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def safe_validation_error(request: Request, exc: RequestValidationError):
+    # FastAPI's default validation response includes the original input value.
+    # Return a fixed localized message, never private content.
+    lang = await get_lang(request.headers.get("accept-language", "en"))
+    return JSONResponse(status_code=422, content={
+        "detail": await get_msg("invalid_request", lang),
+    })
+
 app.include_router(auth_routes.router)
 app.include_router(payment_routes.router)
 app.include_router(vault_routes.router)
@@ -30,7 +49,7 @@ app.include_router(media_routes.router)
 
 
 class AgentTestRequest(BaseModel):
-    prompt: str
+    prompt: str = Field(min_length=2, max_length=2000)
 
 
 FREE_EPHEMERAL_LIMIT = 5

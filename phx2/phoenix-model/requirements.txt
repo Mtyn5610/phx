@@ -1,2 +1,4 @@
 torch==2.8.0
 safetensors==0.6.2
+packaging==25.0
+numpy==2.2.6

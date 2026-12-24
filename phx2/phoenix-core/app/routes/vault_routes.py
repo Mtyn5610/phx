@@ -13,6 +13,7 @@ from app.auth import get_current_user
 from app.database import get_db
 from app.i18n import get_lang, get_msg
 from app.models import EncryptedVaultBackup, User
+from app.request_limits import MAX_VAULT_BLOB_CHARS
 from app.schemas import VaultBackupResponse, VaultBackupUploadRequest
 
 router = APIRouter(prefix="/vault", tags=["E2EE Vault Sync"])
@@ -21,6 +22,8 @@ router = APIRouter(prefix="/vault", tags=["E2EE Vault Sync"])
 def validate_encrypted_backup(blob: str, digest: str) -> None:
     """Check only public framing and ciphertext digest; never decrypt on server."""
     try:
+        if not isinstance(blob, str) or len(blob) > MAX_VAULT_BLOB_CHARS:
+            raise ValueError("Invalid envelope length")
         if not compare_digest(hashlib.sha256(blob.encode("ascii")).hexdigest(), digest):
             raise ValueError("Ciphertext digest mismatch")
         envelope = json.loads(base64.b64decode(blob, validate=True))
@@ -33,7 +36,7 @@ def validate_encrypted_backup(blob: str, digest: str) -> None:
         ciphertext = base64.b64decode(envelope["ciphertext"], validate=True)
         if len(salt) != 16 or len(nonce) != 12 or len(ciphertext) < 16:
             raise ValueError("Invalid public encryption parameters")
-    except (TypeError, KeyError, ValueError) as exc:
+    except (TypeError, KeyError, ValueError, RecursionError) as exc:
         raise ValueError("Invalid encrypted backup") from exc
 
 

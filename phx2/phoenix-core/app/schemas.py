@@ -1,6 +1,8 @@
 from datetime import datetime
 from pydantic import BaseModel, EmailStr, Field
 
+from app.request_limits import MAX_VAULT_BLOB_CHARS
+
 
 class UserRegisterRequest(BaseModel):
     email: EmailStr
@@ -34,7 +36,7 @@ class VerifyTokenPaymentRequest(TokenPaymentClaimRequest):
 
 
 class VaultBackupUploadRequest(BaseModel):
-    encrypted_blob: str = Field(min_length=16, max_length=5 * 1024 * 1024)
+    encrypted_blob: str = Field(min_length=16, max_length=MAX_VAULT_BLOB_CHARS)
     state_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
     # None means create only. An existing backup requires its current hash.
     previous_state_hash: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{32,128}$")

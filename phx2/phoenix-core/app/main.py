@@ -13,6 +13,7 @@ from app.guardrails import guardrails
 from app.i18n import get_lang, get_msg
 from app.models import User
 from app.quota import consume_quota
+from app.request_limits import RequestBodyLimitMiddleware
 from app.routes import auth_routes, media_routes, payment_routes, vault_routes
 
 
@@ -31,6 +32,9 @@ async def prevent_sensitive_response_caching(request: Request, call_next):
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     return response
+
+
+app.add_middleware(RequestBodyLimitMiddleware)
 
 
 @app.exception_handler(RequestValidationError)

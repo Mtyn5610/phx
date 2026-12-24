@@ -1,7 +1,11 @@
+import asyncio
 import json
 from pathlib import Path
 import re
-from typing import Protocol
+from threading import Lock
+from typing import Mapping, Protocol
+
+from .media_pipeline import MAX_AUDIO
 
 
 class WakeWordDetector(Protocol):
@@ -76,10 +80,9 @@ class VoskSTT:
         self._recognizer = KaldiRecognizer
 
     async def transcribe(self, audio_bytes: bytes, language: str = "fa") -> str:
-        import asyncio
+        if not isinstance(audio_bytes, bytes) or not 0 < len(audio_bytes) <= MAX_AUDIO or len(audio_bytes) % 2:
+            raise ValueError("Expected bounded mono PCM16 audio")
         def transcribe():
-            if not audio_bytes or len(audio_bytes) % 2:
-                raise ValueError("Expected PCM16 audio")
             rec = self._recognizer(self._model, 16_000)
             texts = []
             for offset in range(0, len(audio_bytes), 8000):
@@ -88,3 +91,53 @@ class VoskSTT:
             texts.append(json.loads(rec.FinalResult()).get("text", ""))
             return " ".join(x for x in texts if x).strip()
         return await asyncio.to_thread(transcribe)
+
+
+def _language_code(language: str) -> str:
+    """Accept an explicit language or language-region locale; no silent fallback."""
+    if not isinstance(language, str) or not re.fullmatch(r"[a-zA-Z]{2,3}(?:[-_][a-zA-Z]{2})?", language):
+        raise ValueError("Invalid speech language")
+    return re.split(r"[-_]", language.casefold())[0]
+
+
+class VoskLanguageRouter:
+    """Route speech to separately installed local weights by declared language.
+
+    Configured directories are trusted by the operator. Construction does not
+    load any model weights, perform networking or capture audio. Use through
+    MediaPipeline, which requests explicit consent before transcription.
+    """
+    def __init__(self, models: Mapping[str, str | Path]):
+        if not models or len(models) > 16:
+            raise ValueError("Configure 1 to 16 local language models")
+        self._paths: dict[str, Path] = {}
+        for language, path in models.items():
+            code = _language_code(language)
+            if code in self._paths:
+                raise ValueError("Duplicate speech language")
+            directory = Path(path).expanduser().resolve()
+            if not directory.is_dir():
+                raise FileNotFoundError("Install a trusted local speech model first")
+            self._paths[code] = directory
+        self._loaded: tuple[str, VoskSTT] | None = None
+        self._lock = Lock()
+
+    @property
+    def configured_languages(self) -> tuple[str, ...]:
+        """Configured folders, not validation of weights or inference quality."""
+        return tuple(sorted(self._paths))
+
+    def _engine(self, code: str) -> VoskSTT:
+        with self._lock:
+            if self._loaded is None or self._loaded[0] != code:
+                self._loaded = (code, VoskSTT(self._paths[code]))
+            return self._loaded[1]
+
+    async def transcribe(self, audio_bytes: bytes, language: str = "fa") -> str:
+        code = _language_code(language)
+        if code not in self._paths:
+            raise ValueError("No local speech model configured for this language")
+        if not isinstance(audio_bytes, bytes) or not 0 < len(audio_bytes) <= MAX_AUDIO or len(audio_bytes) % 2:
+            raise ValueError("Expected bounded mono PCM16 audio")
+        engine = await asyncio.to_thread(self._engine, code)
+        return await engine.transcribe(audio_bytes, language=code)

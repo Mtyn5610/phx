@@ -10,3 +10,5 @@ All providers are explicitly configured; the repository contains no real API key
 - The API client keeps the bearer token in memory and requests exact payment claim messages; users sign in their existing wallet. No private keys are accepted by the client.
 
 - Optional Ollama chat: explicit session consent plus an installed model and a trusted local-only loopback service at `127.0.0.1:11434`. No keys, tool calls, automatic model downloads or remote endpoint are accepted by the adapter. Disable the service's cloud features explicitly; a loopback URL is not itself proof of offline processing. Provider tests use mock HTTP responses.
+
+- Optional multilingual offline STT: `VoskLanguageRouter({"fa": installed_fa_directory, "en": installed_en_directory})` selects the declared language, never silently falls back, checks bounded PCM16, lazily loads the requested model, and keeps one cached model. Use through MediaPipeline for consent. Configured directories are not proof of valid weights. See [model plan](MODEL_PLAN_FA.md).

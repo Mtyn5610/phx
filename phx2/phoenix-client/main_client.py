@@ -27,7 +27,7 @@ def main() -> None:
     social = SocialMediaManager()
     draft = social.create_draft("X", "post", "@phoenix_ai", "نسخه آزمایشی دستیار حریم‌محور فونیکس آماده شد!")
     print("Pending drafts:", len(social.list_pending()))
-    social.approve_draft(draft.draft_id)
+    # Demonstration prepares a draft only; it does not approve or send it.
     print("Approved:", draft.approved)
 
 

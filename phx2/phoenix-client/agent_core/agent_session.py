@@ -13,10 +13,13 @@ class PhoenixClientAgent:
     ) -> None:
         self.memory = memory
         self.reasoning_engine = reasoning_engine or MultiStepReasoningEngine()
+        self._pending_intent: str | None = None
 
     def handle_turn(self, prompt: str) -> AgentTurnResult:
         preferences: dict[str, Any] = self.memory.get_all_preferences()
+        preferences["_pending_intent"] = self._pending_intent
         result = self.reasoning_engine.build_response(prompt, preferences)
+        self._pending_intent = result.plan.intent if result.plan.missing_fields else None
 
         for key, value in result.memory_updates.items():
             self.memory.set_preference(key, value)

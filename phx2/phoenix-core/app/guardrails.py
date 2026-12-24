@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from dataclasses import dataclass
 from fastapi import HTTPException, status
 from app.i18n import get_msg
@@ -39,7 +40,10 @@ class PhoenixGuardrails:
     def evaluate_text(self, text: str) -> SafetyCheckResult:
         if not text or not text.strip():
             return SafetyCheckResult(allowed=True)
-        normalized = " ".join(text.split())
+        normalized = unicodedata.normalize("NFKC", text).casefold().translate(str.maketrans({"ي": "ی", "ك": "ک"}))
+        # Remove combining marks and format controls that split a keyword.
+        normalized = "".join(c for c in normalized if unicodedata.category(c) not in {"Mn", "Cf"})
+        normalized = " ".join(normalized.split())
         for category, msg_key, patterns in self._compiled_rules:
             for pattern in patterns:
                 if pattern.search(normalized):

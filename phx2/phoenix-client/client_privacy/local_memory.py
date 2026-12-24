@@ -85,10 +85,10 @@ class PhoenixLocalMemory:
             "recent_messages": self.get_recent_history(limit=history_limit),
         }
 
-    def prepare_sync_payload(self) -> dict[str, str]:
+    def prepare_sync_payload(self, previous_state_hash: str | None = None) -> dict[str, str | None]:
         encrypted_blob = self.vault.export_e2ee_backup()
         state_hash = self.vault.backup_fingerprint(encrypted_blob)
-        return {"encrypted_blob": encrypted_blob, "state_hash": state_hash}
+        return {"encrypted_blob": encrypted_blob, "state_hash": state_hash, "previous_state_hash": previous_state_hash}
 
     def restore_from_sync_blob(self, encrypted_blob: str) -> None:
         self._state = self.vault.import_e2ee_backup(encrypted_blob)

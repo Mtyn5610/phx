@@ -9,7 +9,7 @@ class UserRegisterRequest(BaseModel):
 
 class UserLoginRequest(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(min_length=1, max_length=128)
 
 
 class TokenResponse(BaseModel):
@@ -34,8 +34,10 @@ class VerifyTokenPaymentRequest(TokenPaymentClaimRequest):
 
 
 class VaultBackupUploadRequest(BaseModel):
-    encrypted_blob: str = Field(min_length=16)
-    state_hash: str = Field(min_length=32, max_length=128)
+    encrypted_blob: str = Field(min_length=16, max_length=5 * 1024 * 1024)
+    state_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    # None means create only. An existing backup requires its current hash.
+    previous_state_hash: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{32,128}$")
 
 
 class VaultBackupResponse(BaseModel):

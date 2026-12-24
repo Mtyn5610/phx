@@ -75,23 +75,47 @@ class CausalAttention(nn.Module):
         self.register_buffer("cos", angles.cos(), persistent=False)
         self.register_buffer("sin", angles.sin(), persistent=False)
 
-    def forward(self, x):
+    def _project(self, x, offset=0):
         batch, length, _ = x.shape
         def split(proj, heads):
             return proj(x).view(batch, length, heads, self.dim).transpose(1, 2)
         q, k, v = split(self.q, self.heads), split(self.k, self.kv_heads), split(self.v, self.kv_heads)
-        cos = self.cos[:length].to(q.dtype)[None, None, :, :]
-        sin = self.sin[:length].to(q.dtype)[None, None, :, :]
-        q = q * cos + rotate_half(q) * sin
-        k = k * cos + rotate_half(k) * sin
-        # Explicit repetition is portable to the CPU smoke runtime.
+        # A decoded token must use its absolute position, not position zero.
+        cos = self.cos[offset:offset + length].to(q.dtype)[None, None, :, :]
+        sin = self.sin[offset:offset + length].to(q.dtype)[None, None, :, :]
+        return q * cos + rotate_half(q) * sin, k * cos + rotate_half(k) * sin, v
+
+    def _attend(self, q, k, v, *, causal):
+        batch, _, length, _ = q.shape
+        # Expand only the temporary attention inputs. The cache keeps compact
+        # grouped K/V heads, not one full copy for each query head.
         groups = self.heads // self.kv_heads
         if groups > 1:
             k = k.repeat_interleave(groups, dim=1)
             v = v.repeat_interleave(groups, dim=1)
-        y = F.scaled_dot_product_attention(q, k, v, is_causal=True,
+        y = F.scaled_dot_product_attention(q, k, v, is_causal=causal,
                                            dropout_p=self.dropout if self.training else 0.0)
         return self.out(y.transpose(1, 2).contiguous().view(batch, length, -1))
+
+    def forward(self, x):
+        q, k, v = self._project(x)
+        return self._attend(q, k, v, causal=True)
+
+    def decode(self, x, past=None):
+        """Prefill a causal prompt or append exactly one new token."""
+        if self.training:
+            raise RuntimeError("KV cache is only supported in eval mode")
+        offset = 0 if past is None else past[0].shape[2]
+        length = x.shape[1]
+        if (past is not None and length != 1) or offset + length > self.cos.shape[0]:
+            raise ValueError("Invalid cached decode length")
+        q, k, v = self._project(x, offset)
+        if past is not None:
+            k = torch.cat((past[0], k), dim=2)
+            v = torch.cat((past[1], v), dim=2)
+        # The one-token query is the newest token and may attend to the
+        # entire prefix. A square causal mask is needed only during prefill.
+        return self._attend(q, k, v, causal=past is None), (k, v)
 
 
 class Block(nn.Module):
@@ -104,10 +128,16 @@ class Block(nn.Module):
         self.up = nn.Linear(config.width, config.hidden, bias=False)
         self.down = nn.Linear(config.hidden, config.width, bias=False)
 
-    def forward(self, x):
-        x = x + self.attn(self.attn_norm(x))
+    def _feed_forward(self, x):
         h = self.mlp_norm(x)
         return x + self.down(F.silu(self.gate(h)) * self.up(h))
+
+    def forward(self, x):
+        return self._feed_forward(x + self.attn(self.attn_norm(x)))
+
+    def decode(self, x, past=None):
+        attended, cache = self.attn.decode(self.attn_norm(x), past)
+        return self._feed_forward(x + attended), cache
 
 
 class PhoenixTransformer(nn.Module):
@@ -142,21 +172,48 @@ class PhoenixTransformer(nn.Module):
         return logits, loss
 
     @torch.no_grad()
-    def generate(self, tokens, *, max_new_tokens: int = 64, eos_id: int = 257):
-        """Bounded greedy generation; no tools, external calls or implicit storage."""
+    def _decode(self, tokens, past=None):
+        """Internal request-local state. The model never retains prompt caches."""
+        if self.training:
+            raise RuntimeError("KV cache is only supported in eval mode")
+        if (tokens.ndim != 2 or tokens.dtype != torch.long
+                or not 1 <= tokens.shape[1] <= self.config.context):
+            raise ValueError("Expected bounded tokens")
+        if past is not None and len(past) != len(self.blocks):
+            raise ValueError("Invalid cache layer count")
+        x = self.embedding(tokens)
+        caches = []
+        for i, block in enumerate(self.blocks):
+            x, cache = block.decode(x, None if past is None else past[i])
+            caches.append(cache)
+        return self.head(self.norm(x)), tuple(caches)
+
+    @torch.no_grad()
+    def generate(self, tokens, *, max_new_tokens: int = 64, eos_id: int | None = 257,
+                 use_cache: bool = True):
+        """Bounded greedy generation; the cache lasts only for this call."""
         if self.training:
             raise RuntimeError("Set eval mode before generation")
         if type(max_new_tokens) is not int or not 0 <= max_new_tokens <= 512:
             raise ValueError("Invalid generation budget")
+        if eos_id is not None and (type(eos_id) is not int or not 0 <= eos_id < self.config.vocab_size):
+            raise ValueError("Invalid EOS token")
         if (tokens.ndim != 2 or tokens.shape[0] != 1
                 or not 1 <= tokens.shape[1] <= self.config.context or tokens.dtype != torch.long):
             raise ValueError("Expected one bounded nonempty prompt")
         if tokens.shape[1] + max_new_tokens > self.config.context:
             raise ValueError("Generation exceeds context; shorten prompt or budget")
-        for _ in range(max_new_tokens):
-            logits, _ = self(tokens)
+        if max_new_tokens == 0:
+            return tokens
+        past = None
+        for step in range(max_new_tokens):
+            if use_cache:
+                decode_tokens = tokens if step == 0 else tokens[:, -1:]
+                logits, past = self._decode(decode_tokens, past)
+            else:
+                logits, _ = self(tokens)
             next_token = logits[:, -1, :].argmax(dim=-1, keepdim=True)
             tokens = torch.cat((tokens, next_token), dim=1)
-            if int(next_token.item()) == eos_id:
+            if eos_id is not None and int(next_token.item()) == eos_id:
                 break
         return tokens

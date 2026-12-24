@@ -14,9 +14,12 @@ Persian, English, code and other Unicode but is not yet a production tokenizer.
 
 None of these profiles is a trained professional assistant. Parameter counts are
 architecture choices; benchmark model quality and resource usage before scaling.
-The current implementation uses portable repeated K/V heads and full-sequence
-greedy inference (no KV cache, distributed training, packing or quantization).
-Those optimizations, a learned Persian/code-friendly tokenizer, instruction data,
+Greedy inference now uses a request-local compact grouped KV cache: prompt
+prefill once, then only one token per step with the correct RoPE offset. The
+uncached reference path remains available as `use_cache=False`. Attention still
+expands K/V temporarily for the portable kernel; cache growth uses tensor
+concatenation, not a preallocated or paged cache. Distributed training,
+packing, quantization, a learned Persian/code-friendly tokenizer, instruction data,
 safety eval, and separate voice/vision models are future work.
 
 ## Run tests
@@ -54,3 +57,15 @@ weights are marked experimental/unapproved; no app or production endpoint
 loads them automatically. The CPU runner does not publish test weights.
 Validation here checks next-token loss only, not a release readiness score.
 The old local-model adapter remains an optional, independent development path.
+
+## Measure decode optimization
+
+```sh
+python -m phoenix_model.benchmark
+```
+
+This compares median cached vs uncached generation over identical synthetic
+input with randomly initialized weights on CPU. The model tests verify prefix
+logits, generated token IDs, compact cache shape and separation between calls.
+Speed is hardware-dependent, so the benchmark has no fixed timing threshold.
+This is not a quality evaluation or a mobile latency guarantee.

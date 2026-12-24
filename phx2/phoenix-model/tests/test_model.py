@@ -62,6 +62,44 @@ class ModelTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             model.train().generate(prompt, max_new_tokens=1)
 
+    def test_cached_logits_match_full_prefix(self):
+        torch.manual_seed(17)
+        model = PhoenixTransformer(ModelConfig.smoke()).eval()
+        tokens = torch.tensor([[256, 1, 7, 42, 4, 8]])
+        with torch.no_grad():
+            prefill, cache = model._decode(tokens[:, :3])
+            full, _ = model(tokens[:, :3])
+            torch.testing.assert_close(prefill, full, atol=1e-6, rtol=1e-5)
+            self.assertEqual(len(cache), model.config.layers)
+            for k, v in cache:
+                self.assertEqual(k.shape, (1, model.config.kv_heads, 3, 16))
+                self.assertEqual(k.shape, v.shape)
+            for length in range(4, tokens.shape[1] + 1):
+                actual, cache = model._decode(tokens[:, length-1:length], cache)
+                expected, _ = model(tokens[:, :length])
+                torch.testing.assert_close(actual[:, -1], expected[:, -1], atol=2e-6, rtol=1e-5)
+                for k, v in cache:
+                    self.assertEqual(k.shape[2], length)
+                    self.assertEqual(k.shape[1], model.config.kv_heads)
+                    self.assertEqual(k.shape, v.shape)
+
+    def test_cached_generation_matches_reference_and_has_no_session_state(self):
+        torch.manual_seed(91)
+        model = PhoenixTransformer(ModelConfig.smoke()).eval()
+        prompt = torch.tensor([[256, 1, 7, 42, 4, 8]])
+        args = dict(max_new_tokens=8, eos_id=None)
+        before = model.generate(prompt, use_cache=True, **args)
+        reference = model.generate(prompt, use_cache=False, **args)
+        torch.testing.assert_close(before, reference)
+        model.generate(torch.tensor([[256, 85]]), **args)
+        after = model.generate(prompt, **args)
+        torch.testing.assert_close(before, after)
+        self.assertEqual(after.shape, (1, 14))
+        self.assertFalse(any("cache" in key for key in model.state_dict()))
+        with self.assertRaises(ValueError):
+            model.generate(prompt, eos_id=-1)
+        torch.testing.assert_close(model.generate(prompt, max_new_tokens=0), prompt)
+
     def test_cpu_training_and_safe_checkpoint_roundtrip(self):
         tok = ByteTokenizer()
         # Independently constructed synthetic data, for mechanical testing only.

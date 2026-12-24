@@ -44,3 +44,20 @@ environment proxies are disabled, and connection/format failures are explicit.
 The application cannot independently verify whether a trusted local server is
 forwarding requests; keep that service offline. Model quality, actual local
 inference and comprehensive semantic moderation still require validation.
+
+### Discover installed models before chat
+
+After configuring the trusted service and installing weights separately, use:
+
+```sh
+python main_client.py --list-models
+python main_client.py --local-model YOUR_INSTALLED_NAME --model-digest YOUR_EXPECTED_64_HEX_DIGEST
+```
+
+Discovery is read-only and requires consent; it does not open the vault or
+download any models. Selection rejects absent names and optional digest
+mismatches before opening the vault. The digest is **reported by Ollama**, not
+a hash independently computed by Phoenix or a guarantee of offline processing.
+Omitting the digest is allowed for development; pin a reviewed digest when
+validating a model release. The selection check occurs at session startup.
+Rename or replace a model only after ending the session. See [MODEL_PLAN_FA.md](MODEL_PLAN_FA.md).

@@ -3,18 +3,22 @@ from getpass import getpass
 from pathlib import Path
 
 from agent_core import LocalCodingSandbox, PhoenixClientAgent
-from agent_core.local_model import LocalModelClient
+from agent_core.local_model import LocalModelClient, ModelUnavailable
+from agent_core.model_inventory import ModelInventory
 from client_privacy import LocalPrivacyVault, PhoenixLocalMemory
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Phoenix offline development client")
     parser.add_argument("--vault", type=Path, default=Path.home()/".phoenix"/"vault.enc")
-    parser.add_argument("--run-python", type=Path, help="Run selected source in the restricted Docker runner")
-    parser.add_argument("--local-model", help="Use an already-installed local Ollama model (opt-in)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--run-python", type=Path, help="Run selected source in the restricted Docker runner")
+    mode.add_argument("--local-model", help="Use an already-installed local Ollama model (opt-in)")
+    mode.add_argument("--list-models", action="store_true", help="Inspect installed local model metadata")
+    parser.add_argument("--model-digest", help="Expected 64-character manifest digest for --local-model")
     args = parser.parse_args()
-    if args.run_python and args.local_model:
-        parser.error("Select either --run-python or --local-model")
+    if args.model_digest is not None and not args.local_model:
+        parser.error("--model-digest requires --local-model")
     if args.run_python:
         if not args.run_python.is_file() or args.run_python.stat().st_size > LocalCodingSandbox.MAX_CODE_BYTES:
             parser.error("Select a small Python source file")
@@ -27,16 +31,30 @@ def main() -> None:
             print(result.stderr)
         return
     local_model = None
-    if args.local_model:
-        try:
-            local_model = LocalModelClient(args.local_model)
-        except ValueError as exc:
-            parser.error(str(exc))
+    if args.list_models or args.local_model:
         print("Only use a trusted loopback Ollama server with cloud features disabled.")
-        print("Current-session chat turns will be sent; vault history is not included. Do not enter secrets.")
+        if args.local_model:
+            print("Current-session chat turns will be sent; vault history is not included. Do not enter secrets.")
+        else:
+            print("Read-only model metadata discovery; no prompts or vault contents are sent.")
         if input("I configured local-only mode and consent to model requests. [yes/no] ").strip().lower() != "yes":
             print("Cancelled.")
             return
+        inventory = ModelInventory()
+        try:
+            if args.list_models:
+                models = inventory.installed(consent=True)
+                if not models:
+                    print("No eligible installed local models reported.")
+                for model in models:
+                    print(f"{model.name}  {model.size_bytes} bytes  {model.digest}")
+                return
+            selected = inventory.select(args.local_model, expected_digest=args.model_digest,
+                                        consent=True)
+            local_model = LocalModelClient(selected.name)
+            print(f"Selected {selected.name} (reported manifest: {selected.digest})")
+        except (ValueError, ModelUnavailable) as exc:
+            parser.error(str(exc))
     passphrase = getpass("Vault passphrase (not sent to server): ")
     vault = LocalPrivacyVault(passphrase=passphrase, storage_path=args.vault)
     memory = PhoenixLocalMemory(vault=vault)

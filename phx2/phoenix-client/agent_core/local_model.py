@@ -16,6 +16,13 @@ class ModelUnavailable(RuntimeError):
     """No usable model reply; deliberately contains no private input/output."""
 
 
+def is_local_model_name(model: object) -> bool:
+    """Restrict both discovery and chat to simple non-cloud model identifiers."""
+    return (isinstance(model, str)
+            and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", model) is not None
+            and "cloud" not in model.casefold())
+
+
 class LocalModelClient:
     ENDPOINT = "http://127.0.0.1:11434/api/chat"
     MAX_HISTORY_MESSAGES = 6
@@ -31,9 +38,7 @@ class LocalModelClient:
     )
 
     def __init__(self, model: str, *, transport: httpx.BaseTransport | None = None):
-        if (not isinstance(model, str)
-                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", model)
-                or "cloud" in model.casefold()):
+        if not is_local_model_name(model):
             raise ValueError("Select an installed local model name, not a cloud model")
         self.model = model
         self._transport = transport

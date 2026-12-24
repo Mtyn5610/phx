@@ -87,7 +87,7 @@ class PhoenixLocalMemory:
 
     def prepare_sync_payload(self) -> dict[str, str]:
         encrypted_blob = self.vault.export_e2ee_backup()
-        state_hash = self.vault.state_fingerprint(self._state)
+        state_hash = self.vault.backup_fingerprint(encrypted_blob)
         return {"encrypted_blob": encrypted_blob, "state_hash": state_hash}
 
     def restore_from_sync_blob(self, encrypted_blob: str) -> None:

@@ -1,9 +1,12 @@
+from getpass import getpass
+
 from agent_core import LocalCodingSandbox, PhoenixClientAgent, SocialMediaManager
 from client_privacy import LocalPrivacyVault, PhoenixLocalMemory
 
 
 def main() -> None:
-    vault = LocalPrivacyVault(passphrase="USER_DEVICE_SECRET_KEY", storage_path="phoenix_vault.enc")
+    passphrase = getpass("Vault passphrase (not sent to server): ")
+    vault = LocalPrivacyVault(passphrase=passphrase, storage_path="phoenix_vault.enc")
     memory = PhoenixLocalMemory(vault=vault)
     agent = PhoenixClientAgent(memory=memory)
 

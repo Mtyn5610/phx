@@ -4,9 +4,13 @@ on:
   push:
     paths:
       - "phx2/phoenix-core/**"
+      - "phx2/phoenix-client/**"
+      - ".github/workflows/phoenix-core-tests.yml"
   pull_request:
     paths:
       - "phx2/phoenix-core/**"
+      - "phx2/phoenix-client/**"
+      - ".github/workflows/phoenix-core-tests.yml"
 
 jobs:
   test:

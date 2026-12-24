@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'phoenix_api.dart';
+import 'phoenix_theme.dart';
 import 'vault.dart';
 
 void main() => runApp(const PhoenixApp());
@@ -13,8 +14,7 @@ class PhoenixApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Phoenix',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff136b67)),
-        useMaterial3: true),
+    theme: PhoenixTheme.dark,
     home: const Directionality(textDirection: TextDirection.rtl, child: PhoenixHome()),
   );
 }
@@ -159,13 +159,17 @@ class _PhoenixHomeState extends State<PhoenixHome> {
   Widget field(TextEditingController controller, String label, {bool secret = false, int lines = 1}) =>
     Padding(padding: const EdgeInsets.only(bottom: 12), child: TextField(
       controller: controller, obscureText: secret, maxLines: lines,
-      enabled: !busy, decoration: InputDecoration(labelText:label, border:const OutlineInputBorder()),
+      enabled: !busy, decoration: InputDecoration(labelText:label),
     ));
 
   Widget action(String label, Future<String> Function() callback) =>
     FilledButton(onPressed:busy ? null : () => perform(callback), child:Text(label));
 
   Widget section(String title, List<Widget> children) => Card(
+    color: PhoenixTheme.surface,
+    surfaceTintColor: Colors.transparent,
+    elevation: 0,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: PhoenixTheme.outline, width: 0.6)),
     child: Padding(padding: const EdgeInsets.all(16), child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch, children:[
         Text(title, style:Theme.of(context).textTheme.titleLarge),
@@ -174,7 +178,14 @@ class _PhoenixHomeState extends State<PhoenixHome> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title:const Text('فونیکس | Phoenix')),
+    appBar: AppBar(
+      title: const Text('فونیکس | Phoenix'),
+      bottom: const PreferredSize(
+        preferredSize: Size.fromHeight(3),
+        child: SizedBox(height: 3, width: double.infinity,
+          child: DecoratedBox(decoration: BoxDecoration(gradient: PhoenixTheme.brandGradient))),
+      ),
+    ),
     body: Center(child: ConstrainedBox(constraints:const BoxConstraints(maxWidth:720),
       child: ListView(padding:const EdgeInsets.all(16), children:[
         Text(status, key:const Key('status'), style:Theme.of(context).textTheme.titleMedium),

@@ -7,11 +7,10 @@ from eth_account.messages import encode_defunct
 from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker
 from web3 import Web3
 
 from app.config import settings
-from app.database import Base
 from app.models import PaymentTransaction, User
 from app.routes import payment_routes
 from app.schemas import VerifyTokenPaymentRequest
@@ -22,7 +21,7 @@ def test_signature_is_required():
         VerifyTokenPaymentRequest(tx_hash="0x" + "12" * 32, plan_type="monthly")
 
 
-def test_claim_ownership_replay_and_concurrent_extensions(tmp_path, monkeypatch):
+def test_claim_ownership_replay_and_concurrent_extensions(isolated_database, monkeypatch):
     monkeypatch.setattr(settings, "PAYMENT_CLAIM_DOMAIN", "test.example.invalid")
     monkeypatch.setattr(settings, "MONTHLY_TOKEN_AMOUNT", "3")
     payer = Account.create()
@@ -33,11 +32,8 @@ def test_claim_ownership_replay_and_concurrent_extensions(tmp_path, monkeypatch)
                         lambda w3, tx_hash, plan: (3, payer.address))
 
     async def scenario():
-        engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'payments.db'}")
-        sessions = async_sessionmaker(engine, expire_on_commit=False)
-        try:
-            async with engine.begin() as conn:
-                await conn.run_sync(Base.metadata.create_all)
+        async with isolated_database() as engine:
+            sessions = async_sessionmaker(engine, expire_on_commit=False)
             initial_expiry = datetime.now(timezone.utc) + timedelta(days=5)
             async with sessions() as db:
                 a = User(email="a@example.test", hashed_password="test",
@@ -89,7 +85,29 @@ def test_claim_ownership_replay_and_concurrent_extensions(tmp_path, monkeypatch)
                 b = await db.get(User, b_id)
                 assert a.subscription_expires_at.replace(tzinfo=timezone.utc) == initial_expiry + timedelta(days=60)
                 assert b.subscription_expires_at is None
-        finally:
-            await engine.dispose()
+
+            # The same unused receipt claimed concurrently by different accounts
+            # must commit exactly once, even though their user-row locks differ.
+            h3 = "0x" + "56" * 32
+            race = await asyncio.gather(
+                submit(a_id, signed_body(a_id, h3)),
+                submit(b_id, signed_body(b_id, h3)),
+            )
+            assert sum(isinstance(r, dict) for r in race) == 1
+            assert sum(isinstance(r, HTTPException) and r.status_code == 400
+                       for r in race) == 1
+            async with sessions() as db:
+                assert await db.scalar(select(func.count()).select_from(PaymentTransaction)) == 3
+                receipt = (await db.execute(select(PaymentTransaction).where(
+                    PaymentTransaction.tx_hash == h3))).scalar_one()
+                a = await db.get(User, a_id)
+                b = await db.get(User, b_id)
+                if receipt.user_id == a_id:
+                    assert a.subscription_expires_at.replace(tzinfo=timezone.utc) == initial_expiry + timedelta(days=90)
+                    assert b.subscription_expires_at is None
+                else:
+                    assert receipt.user_id == b_id
+                    assert a.subscription_expires_at.replace(tzinfo=timezone.utc) == initial_expiry + timedelta(days=60)
+                    assert b.subscription_expires_at is not None
 
     asyncio.run(scenario())

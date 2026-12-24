@@ -8,10 +8,9 @@ from unittest.mock import patch
 import bcrypt
 import pytest
 from fastapi import HTTPException
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.auth import hash_password, verify_password
-from app.database import Base
 from app.guardrails import guardrails
 from app.models import User
 from app.routes.vault_routes import upload_vault_backup, download_vault_backup
@@ -41,13 +40,10 @@ def _blob(seed):
     return blob, hashlib.sha256(blob.encode()).hexdigest()
 
 
-def test_vault_compare_and_swap_and_account_isolation(tmp_path):
+def test_vault_compare_and_swap_and_account_isolation(isolated_database):
     async def scenario():
-        engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'vault.db'}")
-        sessions = async_sessionmaker(engine, expire_on_commit=False)
-        try:
-            async with engine.begin() as conn:
-                await conn.run_sync(Base.metadata.create_all)
+        async with isolated_database() as engine:
+            sessions = async_sessionmaker(engine, expire_on_commit=False)
             async with sessions() as db:
                 a = User(email="a@example.test", hashed_password="synthetic")
                 b = User(email="b@example.test", hashed_password="synthetic")
@@ -80,8 +76,6 @@ def test_vault_compare_and_swap_and_account_isolation(tmp_path):
                 user = await db.get(User, bid)
                 downloaded = await download_vault_backup(user, db, "en")
                 assert downloaded.state_hash == first.state_hash
-        finally:
-            await engine.dispose()
     asyncio.run(scenario())
 
 

@@ -24,9 +24,13 @@ class UserStatusResponse(BaseModel):
     subscription_expires_at: datetime | None
 
 
-class VerifyTokenPaymentRequest(BaseModel):
+class TokenPaymentClaimRequest(BaseModel):
     tx_hash: str = Field(min_length=10, max_length=128)
     plan_type: str = Field(pattern="^(monthly|yearly)$")
+
+
+class VerifyTokenPaymentRequest(TokenPaymentClaimRequest):
+    signature: str = Field(pattern=r"^0x[0-9a-fA-F]{130}$")
 
 
 class VaultBackupUploadRequest(BaseModel):

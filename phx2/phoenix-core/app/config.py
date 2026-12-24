@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     # token's value/peg has been independently confirmed; verification fails closed.
     MONTHLY_TOKEN_AMOUNT: str | None = None
     YEARLY_TOKEN_AMOUNT: str | None = None
+    # Stable, unique deployment namespace for wallet-signed claims; no default.
+    PAYMENT_CLAIM_DOMAIN: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,254}$")
     EXPECTED_CHAIN_ID: int = Field(default=56, ge=1)
     REQUIRED_PAYMENT_CONFIRMATIONS: int = Field(default=15, ge=1, le=100000)
 

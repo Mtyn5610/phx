@@ -3,8 +3,9 @@
 This module implements a decoder-only language model from random weights.
 PyTorch provides tensor kernels/autograd, not pretrained weights. Architecture:
 causal grouped-query attention, rotary positions, RMSNorm, SwiGLU, tied token
-embeddings, gradient clipping and AdamW. The UTF-8 byte tokenizer round-trips
-Persian, English, code and other Unicode but is not yet a production tokenizer.
+embeddings, gradient clipping and AdamW. The UTF-8 byte baseline and optional scratch-trained byte BPE preserve
+Persian, English, code and other Unicode without normalization. Neither is
+claimed to be a production tokenizer.
 
 | Profile | Width | Layers | Heads / KV | Context (bytes/tokens) | Purpose |
 |---|---:|---:|---:|---:|---|
@@ -19,7 +20,7 @@ prefill once, then only one token per step with the correct RoPE offset. The
 uncached reference path remains available as `use_cache=False`. Attention still
 expands K/V temporarily for the portable kernel; cache growth uses tensor
 concatenation, not a preallocated or paged cache. Distributed training,
-packing, quantization, a learned Persian/code-friendly tokenizer, instruction data,
+packing, quantization, a larger representative multilingual tokenizer, instruction data,
 safety eval, and separate voice/vision models are future work.
 
 ## Run tests
@@ -69,3 +70,17 @@ input with randomly initialized weights on CPU. The model tests verify prefix
 logits, generated token IDs, compact cache shape and separation between calls.
 Speed is hardware-dependent, so the benchmark has no fixed timing threshold.
 This is not a quality evaluation or a mobile latency guarantee.
+
+## Fit an original tokenizer (optional)
+
+Add `--bpe-vocab-size 512` to the authorized training command above. The
+research trainer learns deterministic BPE merges from the first 128 KiB of
+the **training** text only (no validation leakage through vocabulary fitting),
+preserves exact whitespace and Unicode, and falls back to bytes for unseen
+text. The target vocabulary is 258–770; the actual size may be smaller when
+no repeated pairs remain. It is intentionally bounded, not a scale-out
+tokenizer trainer. Save the resulting `tokenizer.json` alongside weights;
+its SHA-256 is included in `run.json`. Treat tokenizer files as training
+artifacts and keep them local; they can encode substrings of the corpus.
+A tokenizer change requires a matching model vocabulary and a fresh run.
+Compression measured on synthetic test strings is not Persian quality.

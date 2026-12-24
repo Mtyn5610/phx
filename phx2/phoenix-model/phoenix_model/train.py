@@ -4,7 +4,7 @@ No model downloads, user vault access, telemetry, network calls or production
 activation. Train and validation data are supplied separately by the operator.
 """
 import argparse
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import hashlib
 import json
 import math
@@ -13,18 +13,22 @@ from pathlib import Path
 import torch
 from safetensors.torch import save_model
 from .model import ModelConfig, PhoenixTransformer
-from .tokenizer import ByteTokenizer
+from .tokenizer import ByteTokenizer, ByteBPETokenizer
 
 MAX_CORPUS_BYTES = 16 * 1024 * 1024
 
 
-def read_corpus(path: Path) -> torch.Tensor:
+def read_text(path: Path) -> str:
     with path.open("rb") as source:
         raw = source.read(MAX_CORPUS_BYTES + 1)
     if not raw or len(raw) > MAX_CORPUS_BYTES:
         raise ValueError("Expected bounded nonempty UTF-8 corpus")
-    text = raw.decode("utf-8", errors="strict")
-    return torch.tensor(ByteTokenizer().encode(text), dtype=torch.long)
+    return raw.decode("utf-8", errors="strict")
+
+
+def read_corpus(path: Path, tokenizer=None) -> torch.Tensor:
+    tokenizer = tokenizer or ByteTokenizer()
+    return torch.tensor(tokenizer.encode(read_text(path)), dtype=torch.long)
 
 
 def batch(tokens, length, batch_size, generator, device):
@@ -93,8 +97,11 @@ def pretrain(config, train_tokens, validation_tokens, *, steps=30, length=64,
     return model.eval(), metrics
 
 
-def save_run(output: Path, model: PhoenixTransformer, metrics: dict):
+def save_run(output: Path, model: PhoenixTransformer, metrics: dict, *, tokenizer=None):
     """Create a new run directory, never overwrite a prior run or use pickle."""
+    tokenizer = tokenizer or ByteTokenizer()
+    if tokenizer.VOCAB_SIZE != model.config.vocab_size:
+        raise ValueError("Tokenizer vocabulary does not match model")
     output.mkdir(parents=False, exist_ok=False)
     weights = output / "model.safetensors"
     # save_model handles the tied embedding / output-head parameter.
@@ -108,6 +115,11 @@ def save_run(output: Path, model: PhoenixTransformer, metrics: dict):
         "tokenizer": "utf8-byte-v1", "config": asdict(model.config),
         "weights_sha256": digest.hexdigest(), "metrics": metrics,
     }
+    if isinstance(tokenizer, ByteBPETokenizer):
+        tokenizer_bytes = (json.dumps(tokenizer.to_dict(), sort_keys=True) + "\n").encode("utf-8")
+        (output / "tokenizer.json").write_bytes(tokenizer_bytes)
+        metadata["tokenizer"] = tokenizer.FORMAT
+        metadata["tokenizer_sha256"] = hashlib.sha256(tokenizer_bytes).hexdigest()
     (output / "run.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
 
 
@@ -123,6 +135,8 @@ def main():
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
+    parser.add_argument("--bpe-vocab-size", type=int,
+                        help="Fit scratch BPE on training text only (258–770 target vocabulary)")
     parser.add_argument("--confirm-authorized-data", action="store_true")
     args = parser.parse_args()
     if not args.confirm_authorized_data:
@@ -137,11 +151,18 @@ def main():
         torch.set_num_threads(2)
     config = {"smoke": ModelConfig.smoke, "tiny": ModelConfig,
               "research": ModelConfig.research}[args.profile]()
-    model, metrics = pretrain(config, read_corpus(args.train_text),
-                              read_corpus(args.val_text), steps=args.steps,
+    train_text = read_text(args.train_text)
+    tokenizer = ByteTokenizer()
+    if args.bpe_vocab_size is not None:
+        tokenizer = ByteBPETokenizer.train(train_text, target_vocab_size=args.bpe_vocab_size)
+        config = replace(config, vocab_size=tokenizer.VOCAB_SIZE)
+    train_tokens = torch.tensor(tokenizer.encode(train_text), dtype=torch.long)
+    # Validation is read only after the fit and is never used to learn merges.
+    val_tokens = read_corpus(args.val_text, tokenizer)
+    model, metrics = pretrain(config, train_tokens, val_tokens, steps=args.steps,
                               length=args.length, batch_size=args.batch_size,
                               lr=args.lr, seed=args.seed, device=args.device)
-    save_run(args.output, model, metrics)
+    save_run(args.output, model, metrics, tokenizer=tokenizer)
     print(json.dumps(metrics, indent=2))
 
 

@@ -27,7 +27,7 @@ class ModelConfig:
                       self.kv_heads, self.hidden, self.context):
             if type(value) is not int or value <= 0:
                 raise ValueError("Positive integer model dimensions required")
-        if (self.vocab_size != 258 or self.width % self.heads
+        if (not 258 <= self.vocab_size <= 770 or self.width % self.heads
                 or self.heads % self.kv_heads or (self.width // self.heads) % 2):
             raise ValueError("Invalid vocabulary, grouped attention or rotary dimensions")
         if self.context < 2 or not 0 <= self.dropout < 1:

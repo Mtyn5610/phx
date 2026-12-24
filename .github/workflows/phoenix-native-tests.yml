@@ -41,12 +41,15 @@ jobs:
           - os: ubuntu-latest
             target: android
             build: flutter build apk --debug
+            artifact: phx2/phoenix-app/build/app/outputs/flutter-apk/app-debug.apk
           - os: macos-latest
             target: ios
             build: flutter build ios --simulator --no-codesign
-          - os: windows-latest
+            artifact: phx2/phoenix-app/build/ios/iphonesimulator/Runner.app
+          - os: windows-2022
             target: windows
             build: flutter build windows --debug
+            artifact: phx2/phoenix-app/build/windows/x64/runner/Debug
     name: build-${{ matrix.target }}
     runs-on: ${{ matrix.os }}
     defaults:
@@ -70,3 +73,9 @@ jobs:
       - run: python tool/bootstrap_platforms.py
       - run: flutter pub get
       - run: ${{ matrix.build }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phoenix-${{ matrix.target }}-development
+          path: ${{ matrix.artifact }}
+          if-no-files-found: error
+          retention-days: 7

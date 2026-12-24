@@ -1,34 +1,44 @@
+import argparse
 from getpass import getpass
+from pathlib import Path
 
-from agent_core import LocalCodingSandbox, PhoenixClientAgent, SocialMediaManager
+from agent_core import LocalCodingSandbox, PhoenixClientAgent
 from client_privacy import LocalPrivacyVault, PhoenixLocalMemory
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Phoenix offline development client")
+    parser.add_argument("--vault", type=Path, default=Path.home()/".phoenix"/"vault.enc")
+    parser.add_argument("--run-python", type=Path, help="Run selected source in the restricted Docker runner")
+    args = parser.parse_args()
+    if args.run_python:
+        if not args.run_python.is_file() or args.run_python.stat().st_size > LocalCodingSandbox.MAX_CODE_BYTES:
+            parser.error("Select a small Python source file")
+        if input("Run this selected code in a restricted Docker container? [yes/no] ").strip().lower() != "yes":
+            print("Cancelled.")
+            return
+        result = LocalCodingSandbox().run_python(args.run_python.read_text(encoding="utf-8"))
+        print(result.stdout)
+        if not result.success:
+            print(result.stderr)
+        return
     passphrase = getpass("Vault passphrase (not sent to server): ")
-    vault = LocalPrivacyVault(passphrase=passphrase, storage_path="phoenix_vault.enc")
+    vault = LocalPrivacyVault(passphrase=passphrase, storage_path=args.vault)
     memory = PhoenixLocalMemory(vault=vault)
     agent = PhoenixClientAgent(memory=memory)
-
-    print("=== تست نوبت اول: درخواست برنامه بدنسازی ===")
-    r1 = agent.handle_turn("می‌خوام برنامه بدنسازی برای عضله‌سازی توی باشگاه برام بنویسی")
-    print(r1.response_text)
-
-    print("\n=== تست نوبت دوم: تکمیل اطلاعات ناقص ===")
-    r2 = agent.handle_turn("۴ روز در هفته وقت دارم و هیچ آسیب‌دیدگی ندارم")
-    print(r2.response_text)
-
-    print("\n=== تست اجرای کد در Sandbox ===")
-    sandbox = LocalCodingSandbox()
-    exec_res = sandbox.run_python("print(sum(i * i for i in range(1, 6)))")
-    print("Sandbox output:", exec_res.stdout.strip())
-
-    print("\n=== تست پیش‌نویس شبکه اجتماعی با تأیید انسانی ===")
-    social = SocialMediaManager()
-    draft = social.create_draft("X", "post", "@phoenix_ai", "نسخه آزمایشی دستیار حریم‌محور فونیکس آماده شد!")
-    print("Pending drafts:", len(social.list_pending()))
-    # Demonstration prepares a draft only; it does not approve or send it.
-    print("Approved:", draft.approved)
+    print("فونیکس: موتور محلی آزمایشی؛ برای خروج /exit را وارد کنید.")
+    while True:
+        try:
+            prompt = input("شما: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            break
+        if prompt == "/exit":
+            break
+        if not prompt or len(prompt) > 2000:
+            print("متن باید بین ۱ تا ۲۰۰۰ کاراکتر باشد.")
+            continue
+        result = agent.handle_turn(prompt)
+        print("فونیکس:", result.response_text)
 
 
 if __name__ == "__main__":

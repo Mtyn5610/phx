@@ -125,3 +125,21 @@ def read_inbox(provider: InboxProvider, *, consent: bool = False, limit: int = 2
         raise ValueError("Invalid inbox limit")
     messages = provider.list_messages(limit)[:limit]
     return [(m, classify_message(m)) for m in messages]
+
+
+def suggest_reply(message: InboxMessage, language: str = "fa") -> str:
+    """Return a short editable, non-committal draft. Never sends a message."""
+    category = classify_message(message)
+    fa = {
+        "billing": "سلام، پیام شما دریافت شد. جزئیات را بررسی می‌کنم و پس از بررسی اطلاع می‌دهم.",
+        "support": "سلام، ممنون از پیام شما. موضوع را بررسی می‌کنم.",
+        "schedule": "سلام، از پیشنهاد شما ممنونم. لطفاً زمان و جزئیات را تأیید کنید.",
+        "general": "سلام، ممنون از پیام شما. آن را بررسی خواهم کرد.",
+    }
+    en = {
+        "billing": "Thank you for your message. I will review the details before responding.",
+        "support": "Thank you for reaching out. I will review your question.",
+        "schedule": "Thank you for the suggestion. Please confirm the proposed time and details.",
+        "general": "Thank you for your message. I will review it.",
+    }
+    return (fa if language.startswith("fa") else en)[category]

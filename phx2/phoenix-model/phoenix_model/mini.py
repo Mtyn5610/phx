@@ -90,18 +90,30 @@ def checkpoint(path, model, tok, optimizer, rng, metrics):
         stage.rename(path)
 
 
-def fit(data, output, steps, resume=None, every=0, patience=0, *, cap_duration=False):
+def example_loss(logits, targets):
+    """Mean of per-answer cross entropies, including EOS but excluding masked positions."""
+    counts = targets.ne(-100).sum(dim=1)
+    if (counts == 0).any():
+        raise ValueError("Expected supervised tokens in every row")
+    losses = torch.nn.functional.cross_entropy(logits.transpose(1, 2), targets, reduction="none")
+    return (losses.sum(dim=1) / counts).mean()
+
+
+def fit(data, output, steps, resume=None, every=0, patience=0, *, cap_duration=False,
+        seed=42, objective="token"):
     """Steps are additional steps; optional patience counts validation checks."""
     if (not 1 <= steps <= 100000 or every < 0 or patience < 0
             or (patience and not every) or output.exists() or not output.parent.is_dir()):
         raise ValueError("Expected bounded steps, valid validation interval and a fresh output directory")
     torch.set_num_threads(2)
-    torch.manual_seed(42)
-    rng = torch.Generator().manual_seed(42)
+    if type(seed) is not int or not 0 <= seed < 2**32 or objective not in ("token", "example"):
+        raise ValueError("Invalid seed or training objective")
+    torch.manual_seed(seed)
+    rng = torch.Generator().manual_seed(seed)
     train = read_rows(data, "train")
     val = read_rows(data, "val")
     spec = dict(version=VERSION, dataset=digest(data/"manifest.json"), batch_size=BATCH,
-                lr=LR, torch_version=str(torch.__version__))
+                lr=LR, seed=seed, objective=objective, torch_version=str(torch.__version__))
     if cap_duration:
         spec["sampling"] = "one-duration-per-six-v1"
         duration = [i for i, r in enumerate(train) if r["family"] == "duration-train"]
@@ -115,6 +127,9 @@ def fit(data, output, steps, resume=None, every=0, patience=0, *, cap_duration=F
                 or digest(resume/"adam.safetensors") != checks["adam"]):
             raise ValueError("Checkpoint mismatch")
         metrics = json.loads(read_text(resume/"run.json"))["metrics"]
+        # Legacy runs always used seed 42 and token averaging.
+        metrics["spec"].setdefault("seed", 42)
+        metrics["spec"].setdefault("objective", "token")
         if metrics["spec"] != spec:
             raise ValueError("Different dataset or training settings")
         model, tok = restore(resume)
@@ -152,7 +167,7 @@ def fit(data, output, steps, resume=None, every=0, patience=0, *, cap_duration=F
         metrics["duration_draws"] = metrics.get("duration_draws", 0) + sum(i in duration_ids for i in ids)
         metrics["target_tokens"] = metrics.get("target_tokens", 0) + int((y != -100).sum())
         optimizer.zero_grad(set_to_none=True)
-        loss = model(x, y)[1]
+        loss = model(x, y)[1] if objective == "token" else example_loss(model(x)[0], y)
         if not torch.isfinite(loss):
             raise ValueError("Nonfinite loss")
         loss.backward()
@@ -180,6 +195,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--objective", choices=("token", "example"), default="token")
     parser.add_argument("--resume", type=Path)
     parser.add_argument("--steps", type=int, default=200)
     parser.add_argument("--every", type=int, default=100)
@@ -187,4 +204,5 @@ if __name__ == "__main__":
                         help="Stop after this many validation checks without improvement (0 disables)")
     parser.add_argument("--confirm-authorized-data", action="store_true", required=True)
     args = parser.parse_args()
-    print(json.dumps(fit(args.data, args.output, args.steps, args.resume, args.every, args.patience)))
+    print(json.dumps(fit(args.data, args.output, args.steps, args.resume, args.every, args.patience,
+                         seed=args.seed, objective=args.objective)))

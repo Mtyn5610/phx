@@ -102,6 +102,25 @@ class MiniTests(unittest.TestCase):
         if shutil.which("g++"):
             self.check_native(run)
 
+    def test_expanded_data_and_comparable_experiment(self):
+        expanded = self.root / "expanded"
+        manifest = prepare(expanded, version=3)
+        self.assertEqual(manifest["source"], "phoenix-synthetic-v3")
+        self.assertEqual(manifest["files"]["train"]["examples"], 816)
+        self.assertEqual(manifest["files"]["val"]["examples"], 120)
+        # Freeze every V2 held-out record. No selection using these answers.
+        for lang in ("fa", "en", "code"):
+            key = "heldout-" + lang
+            self.assertEqual(manifest["files"][key], self.meta["files"][key])
+        seen = {tuple(r["turns"][::2]) for r in read_rows(expanded, "train")}
+        self.assertTrue(all(tuple(r["turns"][::2]) not in seen for r in familiar()))
+        run = self.root / "expanded-run"
+        metrics = fit(expanded, run, 200)
+        results = assess(run, expanded)
+        self.assertEqual(sum(results[k]["total"] for k in ("fa", "en", "code")), 84)
+        self.assertEqual(results["familiar"]["total"], 36)
+        print("PHX_MINI_V3", json.dumps([metrics, results]))
+
     def check_native(self, run):
         exe = self.root / "predict"
         path = self.root / "weights.phm"

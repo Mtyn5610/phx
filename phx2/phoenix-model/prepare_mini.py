@@ -73,10 +73,58 @@ def rows():
                 f"Output of print('{en}' + '!')?", en + "!")
 
 
-def prepare(output):
+def expanded_rows():
+    """Version 3: new original fixtures, with unseen values and distinct validation wording."""
+    words = (
+        "anchor", "basket", "candle", "desert", "engine", "feather", "garden", "harbor",
+        "island", "jacket", "kettle", "lemon", "magnet", "needle", "orange", "pillow",
+        "quartz", "ribbon", "saddle", "thread", "umbrella", "velvet", "whistle", "yellow",
+        "zebra", "button", "copper", "drum", "eagle", "fountain", "glove", "helmet",
+    )
+    names = (
+        "آوا", "آرمان", "باران", "بهنام", "پرنیان", "پویا", "تهمینه", "جاوید",
+        "حانیه", "دریا", "رامین", "رها", "زهره", "سارا", "سپهر", "شادی",
+        "صبا", "طاهر", "فرهاد", "فرناز", "کیان", "لاله", "مانی", "مینا",
+        "نرگس", "نیما", "هانا", "هدی", "یاس", "یونس", "امیر", "الهام",
+    )
+    for i, (word, name) in enumerate(zip(words, names)):
+        n = 101 + i
+        parity = "فرد" if n % 2 else "زوج"
+        yield "train", "fa", "v3-parity-a", (f"زوج یا فرد بودن عدد {n} را مشخص کن.", parity)
+        yield "train", "fa", "v3-parity-b", (f"فقط بنویس {n} زوج است یا فرد.", parity)
+        yield "train", "fa", "v3-addition", (f"حاصل جمع {n} و {i+3} را فقط به صورت عدد بنویس.", str(n+i+3))
+        yield "train", "fa", "v3-name", (
+            f"نام همکار تازه من {name} است.", "متوجه شدم.",
+            "اسم همکار تازه‌ام را یادآوری کن.", name)
+        yield "train", "en", "v3-upper-a", (f"Convert '{word}' to capital letters.", word.upper())
+        yield "train", "en", "v3-upper-b", (f"Uppercase, without explanation: {word}", word.upper())
+        yield "train", "en", "v3-length", (f"Count the characters in {word}. Digits only.", str(len(word)))
+        yield "train", "en", "v3-memory", (
+            f"The archive is named {word}.", "Noted.", "What is the archive's name?", word)
+        yield "train", "code", "v3-range-a", (f"Evaluate len(range({n})) in Python.", str(n))
+        yield "train", "code", "v3-range-b", (f"Python: how many items does range({n}) contain?", str(n))
+        yield "train", "code", "v3-bool", (f"In Python, what is the value of {n} == {n+(i%2)}?", str(i%2 == 0))
+        yield "train", "code", "v3-string", (f"Python expression '{word}'.upper() evaluates to what text?", word.upper())
+    validation_words = ("acorn", "breeze", "chisel", "dolphin", "fern", "guitar", "honey", "ink")
+    validation_names = ("آبتین", "بهار", "پگاه", "ترانه", "دل‌آرا", "سام", "شایان", "هستی")
+    for i, (word, name) in enumerate(zip(validation_words, validation_names)):
+        n = 201 + i
+        yield "val", "fa", "v3-val-parity", (f"عدد {n} بر دو بخش‌پذیر است؟ پاسخ زوج یا فرد.", "فرد" if n%2 else "زوج")
+        yield "val", "fa", "v3-val-name", (f"در این تمرین من با {name} کار می‌کنم.", "یاد گرفتم.", "نام همراه من؟", name)
+        yield "val", "en", "v3-val-upper", (f"Rewrite {word} using only uppercase characters.", word.upper())
+        yield "val", "en", "v3-val-memory", (f"Set the workspace label to {word}.", "Understood.", "Which label did I choose?", word)
+        yield "val", "code", "v3-val-range", (f"How many elements are in list(range({n}))?", str(n))
+        yield "val", "code", "v3-val-string", (f"Give the result of Python's str.upper('{word}').", word.upper())
+
+
+def prepare(output, version=2):
+    if version not in (2, 3):
+        raise ValueError("Unsupported dataset version")
     records = list(rows())
+    if version == 3:
+        records.extend(expanded_rows())
     parts, groups = build(records)
-    metadata = {"source": "phoenix-synthetic-v2", "families": groups, "files": {}}
+    metadata = {"source": f"phoenix-synthetic-v{version}", "families": groups, "files": {}}
     output.mkdir(exist_ok=False)
     for name in parts:
         items = []
@@ -97,4 +145,6 @@ def prepare(output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
-    print(json.dumps(prepare(parser.parse_args().output), indent=2))
+    parser.add_argument("--version", type=int, choices=(2, 3), default=2)
+    args = parser.parse_args()
+    print(json.dumps(prepare(args.output, args.version), indent=2))

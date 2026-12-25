@@ -10,13 +10,13 @@ STEPS = 200
 INTERVAL = 50
 
 
-def select(root, name, augmented):
+def select(root, name, augmented, *, cap_duration=False):
     from phoenix_model.mini import fit
 
     start = perf_counter()
     data, run = root / (name + "-data"), root / name
     manifest = prepare(data, 3, durations=augmented, duration_validation=True)
-    metrics = fit(data, run, STEPS, every=INTERVAL)
+    metrics = fit(data, run, STEPS, every=INTERVAL, cap_duration=cap_duration)
     best = metrics["best_validation_step"]
     selected = run if best == STEPS else root / f"{name}-step-{best}"
     saved = json.loads((selected / "run.json").read_text())["metrics"]

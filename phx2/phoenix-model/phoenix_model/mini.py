@@ -90,7 +90,7 @@ def checkpoint(path, model, tok, optimizer, rng, metrics):
         stage.rename(path)
 
 
-def fit(data, output, steps, resume=None, every=0, patience=0):
+def fit(data, output, steps, resume=None, every=0, patience=0, *, cap_duration=False):
     """Steps are additional steps; optional patience counts validation checks."""
     if (not 1 <= steps <= 100000 or every < 0 or patience < 0
             or (patience and not every) or output.exists() or not output.parent.is_dir()):
@@ -102,6 +102,12 @@ def fit(data, output, steps, resume=None, every=0, patience=0):
     val = read_rows(data, "val")
     spec = dict(version=VERSION, dataset=digest(data/"manifest.json"), batch_size=BATCH,
                 lr=LR, torch_version=str(torch.__version__))
+    if cap_duration:
+        spec["sampling"] = "one-duration-per-six-v1"
+        duration = [i for i, r in enumerate(train) if r["family"] == "duration-train"]
+        other = [i for i, r in enumerate(train) if r["family"] != "duration-train"]
+        if not duration or not other:
+            raise ValueError("Expected duration and general training examples")
     start = 0
     if resume:
         checks = json.loads(read_text(resume/"resume.json"))
@@ -124,6 +130,7 @@ def fit(data, output, steps, resume=None, every=0, patience=0):
             optimizer.state[param] = {k: state[name+"/"+k] for k in ("step", "exp_avg", "exp_avg_sq")}
         rng.set_state(state["sampling"])
         torch.set_rng_state(state["cpu_rng"])
+    duration_ids = {i for i, r in enumerate(train) if r["family"] == "duration-train"}
     train = [encode(r, tok, model.config.context) for r in train]
     val = [encode(r, tok, model.config.context) for r in val]
     if not resume:
@@ -136,8 +143,14 @@ def fit(data, output, steps, resume=None, every=0, patience=0):
     stale = 0
     model.train()
     for step in range(start+1, start+steps+1):
-        ids = torch.randint(len(train), (BATCH,), generator=rng).tolist()
+        if cap_duration:
+            ids = [other[i] for i in torch.randint(len(other), (BATCH-1,), generator=rng).tolist()]
+            ids.append(duration[torch.randint(len(duration), (1,), generator=rng).item()])
+        else:
+            ids = torch.randint(len(train), (BATCH,), generator=rng).tolist()
         x, y = batch([train[i] for i in ids])
+        metrics["duration_draws"] = metrics.get("duration_draws", 0) + sum(i in duration_ids for i in ids)
+        metrics["target_tokens"] = metrics.get("target_tokens", 0) + int((y != -100).sum())
         optimizer.zero_grad(set_to_none=True)
         loss = model(x, y)[1]
         if not torch.isfinite(loss):

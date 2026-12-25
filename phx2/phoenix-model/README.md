@@ -104,3 +104,22 @@ across tokenizers. Lower values indicate better predictive compression.
 The code rejects identical test files. Operators still need to check overlap
 with training and validation. These metrics do not measure instruction
 following, program correctness or factual accuracy.
+
+
+## آزمایش کوچک و رایگان روی CPU
+
+مولد `prepare_seed.py` بدون دانلود یا دسترسی به داده کاربر، ۱۴۴ مثال ساختگی از ۱۲ قالب می‌سازد. ۷۲ مثال برای آموزش، ۳۶ برای اعتبارسنجی و ۱۲ مثال آزمون برای هر یک از فارسی، انگلیسی و پایتون کنار گذاشته می‌شود. تمام تغییرات عددی هر قالب در یک بخش می‌مانند. متن گفت‌وگوها برای پیش‌بینی توکن بعدی استفاده می‌شود. این آزمایش آموزش تخصصی پاسخ‌گویی یا سنجش درستی جواب‌ها نیست.
+
+با وابستگی‌های نصب‌شده از پوشه مدل اجرا کنید.
+
+```sh
+mkdir -p data runs
+python prepare_seed.py --output data/seed-v1
+python -m phoenix_model.train --profile smoke --device cpu --steps 100 --length 64 \
+  --bpe-vocab-size 384 --train-text data/seed-v1/train.txt --val-text data/seed-v1/val.txt \
+  --output runs/seed-v1 --confirm-authorized-data
+python -m phoenix_model.evaluate --run runs/seed-v1 --fa data/seed-v1/heldout-fa.txt \
+  --en data/seed-v1/heldout-en.txt --code data/seed-v1/heldout-code.txt --confirm-authorized-data
+```
+
+خروجی باید در مسیر تازه باشد. فایل manifest.json تعداد، حجم، هش فایل‌ها و تقسیم قالب‌ها را ثبت می‌کند. آزمون خودکار همین تنظیمات را در پوشه موقت اجرا می‌کند و اعداد را با برچسب PHX_SEED_V1 در گزارش CI می‌نویسد. وزن‌های آزمایشی پس از تست حذف می‌شوند. هر بخش آزمون فقط یک قالب دارد و برای سنجش توانایی عمومی مدل کافی نیست.

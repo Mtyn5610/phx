@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import torch
 from safetensors.torch import load_file
@@ -55,6 +56,24 @@ class MiniTests(unittest.TestCase):
             stream.write(b"x")
         with self.assertRaisesRegex(ValueError, "Checkpoint mismatch"):
             fit(self.data, self.root/"bad", 1, saved)
+
+    def test_early_stopping_retains_best_checkpoint(self):
+        target = self.root / "early"
+        with patch("phoenix_model.mini.validation", side_effect=[6.0, 4.0, 5.0, 6.0]):
+            metrics = fit(self.data, target, 8, every=1, patience=2)
+        self.assertEqual(metrics["steps"], 3)
+        self.assertTrue(metrics["stopped_early"])
+        self.assertEqual(metrics["best_validation_step"], 1)
+        self.assertEqual(metrics["best_validation_loss"], 4.0)
+        self.assertEqual(metrics["validation_loss"], 6.0)
+        self.assertTrue((target/"resume.json").is_file())
+        best = self.root / "early-step-1"
+        with (best/"run.json").open() as stream:
+            best_metrics = json.load(stream)["metrics"]
+        self.assertEqual(best_metrics["validation_loss"], 4.0)
+        self.assertFalse((self.root/"early-step-4").exists())
+        with self.assertRaises(ValueError):
+            fit(self.data, self.root/"invalid", 3, every=0, patience=1)
 
     def test_decode_equivalence(self):
         torch.manual_seed(7)

@@ -90,10 +90,11 @@ def checkpoint(path, model, tok, optimizer, rng, metrics):
         stage.rename(path)
 
 
-def fit(data, output, steps, resume=None, every=0):
-    """Steps are additional steps. Intermediate snapshots are separate directories."""
-    if not 1 <= steps <= 100000 or every < 0 or output.exists() or not output.parent.is_dir():
-        raise ValueError("Expected bounded steps and a fresh output directory")
+def fit(data, output, steps, resume=None, every=0, patience=0):
+    """Steps are additional steps; optional patience counts validation checks."""
+    if (not 1 <= steps <= 100000 or every < 0 or patience < 0
+            or (patience and not every) or output.exists() or not output.parent.is_dir()):
+        raise ValueError("Expected bounded steps, valid validation interval and a fresh output directory")
     torch.set_num_threads(2)
     torch.manual_seed(42)
     rng = torch.Generator().manual_seed(42)
@@ -128,6 +129,11 @@ def fit(data, output, steps, resume=None, every=0):
     if not resume:
         metrics = dict(spec=spec, parameters=sum(p.numel() for p in model.parameters()),
                        initial_validation_loss=validation(model, val))
+    # The initial untrained model is not a saved checkpoint. Old checkpoints
+    # without best metrics use their own observed validation loss as a baseline.
+    best_loss = metrics.get("best_validation_loss", metrics.get("validation_loss", math.inf))
+    best_step = metrics.get("best_validation_step", metrics.get("steps", 0))
+    stale = 0
     model.train()
     for step in range(start+1, start+steps+1):
         ids = torch.randint(len(train), (BATCH,), generator=rng).tolist()
@@ -141,9 +147,19 @@ def fit(data, output, steps, resume=None, every=0):
         optimizer.step()
         final = step == start + steps
         if final or (every and step % every == 0):
-            dest = output if final else output.with_name(output.name + f"-step-{step}")
-            metrics.update(steps=step, validation_loss=validation(model, val))
+            val_loss = validation(model, val)
+            if val_loss < best_loss:
+                best_loss, best_step, stale = val_loss, step, 0
+            else:
+                stale += 1
+            stopped = bool(patience and stale >= patience and not final)
+            dest = output if final or stopped else output.with_name(output.name + f"-step-{step}")
+            metrics.update(steps=step, validation_loss=val_loss,
+                           best_validation_loss=best_loss, best_validation_step=best_step,
+                           stopped_early=stopped)
             checkpoint(dest, model, tok, optimizer, rng, metrics)
+            if stopped:
+                break
     return metrics
 
 
@@ -154,6 +170,8 @@ if __name__ == "__main__":
     parser.add_argument("--resume", type=Path)
     parser.add_argument("--steps", type=int, default=200)
     parser.add_argument("--every", type=int, default=100)
+    parser.add_argument("--patience", type=int, default=0,
+                        help="Stop after this many validation checks without improvement (0 disables)")
     parser.add_argument("--confirm-authorized-data", action="store_true", required=True)
     args = parser.parse_args()
-    print(json.dumps(fit(args.data, args.output, args.steps, args.resume, args.every)))
+    print(json.dumps(fit(args.data, args.output, args.steps, args.resume, args.every, args.patience)))

@@ -117,14 +117,33 @@ def expanded_rows():
         yield "val", "code", "v3-val-string", (f"Give the result of Python's str.upper('{word}').", word.upper())
 
 
-def prepare(output, version=2):
+def duration_examples():
+    # Keep operand pairs distinct even under reordering. Reserve low left-hand
+    # minute operands for validation. Held-out includes different arities.
+    from datetime import timedelta
+    for split, start, stop in (("train", 10, 58), ("val", 1, 5)):
+        for hour in range(8):
+            for minute in range(start, stop):
+                other = (minute * 7 + hour) % 60
+                right = 8 + (minute + hour) % 8
+                value = timedelta(hours=hour + right, minutes=minute + other)
+                count = value.seconds // 60
+                question = f"{hour}:{minute:02d} + {right}:{other:02d}"
+                yield split, "fa", "duration-" + split, (question, f"{count//60}:{count%60:02d}")
+
+
+def prepare(output, version=2, *, durations=False):
     if version not in (2, 3):
         raise ValueError("Unsupported dataset version")
     records = list(rows())
     if version == 3:
         records.extend(expanded_rows())
+    if durations:
+        records.extend(duration_examples())
     parts, groups = build(records)
     metadata = {"source": f"phoenix-synthetic-v{version}", "families": groups, "files": {}}
+    if durations:
+        metadata["source"] += "+duration-v1"
     output.mkdir(exist_ok=False)
     for name in parts:
         items = []
@@ -146,5 +165,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--version", type=int, choices=(2, 3), default=2)
+    parser.add_argument("--durations", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(prepare(args.output, args.version), indent=2))
+    print(json.dumps(prepare(args.output, args.version, durations=args.durations), indent=2))

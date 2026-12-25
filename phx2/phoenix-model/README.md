@@ -84,3 +84,23 @@ its SHA-256 is included in `run.json`. Treat tokenizer files as training
 artifacts and keep them local; they can encode substrings of the corpus.
 A tokenizer change requires a matching model vocabulary and a fresh run.
 Compression measured on synthetic test strings is not Persian quality.
+
+## Offline held-out evaluation
+
+Use trusted local runs only. Manifest digests detect accidental file changes,
+but do not authenticate the author. Supply three distinct authorized UTF-8
+documents excluded from training, tokenizer fitting and validation.
+
+```sh
+python -m phoenix_model.evaluate --run runs/experiment-001 \
+  --fa data/heldout-fa.txt --en data/heldout-en.txt --code data/heldout-code.txt \
+  --confirm-authorized-data
+```
+
+The evaluator scores every content token once, conditioning on BOS and
+available left context with half-context stride. EOS is excluded. It prints
+aggregate metrics only. Compare bits per UTF-8 byte on identical documents
+across tokenizers. Lower values indicate better predictive compression.
+The code rejects identical test files. Operators still need to check overlap
+with training and validation. These metrics do not measure instruction
+following, program correctness or factual accuracy.

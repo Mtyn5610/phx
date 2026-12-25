@@ -132,18 +132,18 @@ def duration_examples():
                 yield split, "fa", "duration-" + split, (question, f"{count//60}:{count%60:02d}")
 
 
-def prepare(output, version=2, *, durations=False):
+def prepare(output, version=2, *, durations=False, duration_validation=False):
     if version not in (2, 3):
         raise ValueError("Unsupported dataset version")
     records = list(rows())
     if version == 3:
         records.extend(expanded_rows())
-    if durations:
-        records.extend(duration_examples())
+    if durations or duration_validation:
+        records.extend(row for row in duration_examples() if durations or row[0] == "val")
     parts, groups = build(records)
     metadata = {"source": f"phoenix-synthetic-v{version}", "families": groups, "files": {}}
-    if durations:
-        metadata["source"] += "+duration-v1"
+    if durations or duration_validation:
+        metadata["source"] += "+duration-v1" if durations else "+duration-val-v1"
     output.mkdir(exist_ok=False)
     for name in parts:
         items = []

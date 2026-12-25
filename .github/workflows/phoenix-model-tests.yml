@@ -29,3 +29,7 @@ jobs:
       - run: pip install safetensors==0.6.2 packaging==25.0 numpy==2.2.6
       - run: python -m unittest discover -s tests -v
       - run: python -m phoenix_model.benchmark
+      - name: Compare Mini V3 and duration training on CPU
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 1 && github.head_ref == 'review/step-8-atomic-quotas'
+        timeout-minutes: 6
+        run: python compare_duration.py

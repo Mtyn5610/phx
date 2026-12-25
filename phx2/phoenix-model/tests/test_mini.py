@@ -1,6 +1,7 @@
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -14,6 +15,7 @@ from phoenix_model.answers import assess, benchmark, familiar
 from phoenix_model.evaluate import restore
 from phoenix_model.pack import pack
 from phoenix_model.mini import fit, encode, read_rows
+from phoenix_model.mini_chat import answer
 from phoenix_model import ByteTokenizer, ModelConfig, PhoenixTransformer
 
 
@@ -120,6 +122,38 @@ class MiniTests(unittest.TestCase):
         self.assertEqual(sum(results[k]["total"] for k in ("fa", "en", "code")), 84)
         self.assertEqual(results["familiar"]["total"], 36)
         print("PHX_MINI_V3", json.dumps([metrics, results]))
+        cmd = [sys.executable, "-m", "phoenix_model.mini_chat", "--run", str(run),
+               "--language", "fa", "--max-new-tokens", "16", "--confirm-experimental"]
+        output = subprocess.check_output(cmd, input="سلام", text=True, encoding="utf-8")
+        preview = json.loads(output)
+        self.assertTrue(preview["experimental"])
+        self.assertIn(preview["status"], ("complete", "invalid", "incomplete"))
+        self.assertLessEqual(preview["generated_tokens"], 16)
+        self.assertNotEqual(subprocess.run(cmd, input="", text=True, capture_output=True).returncode, 0)
+        self.assertNotEqual(subprocess.run(cmd[:-1], input="hello", text=True, capture_output=True).returncode, 0)
+
+    def test_preview_output_validation(self):
+        tok = ByteTokenizer()
+        model = PhoenixTransformer(ModelConfig.mini()).eval()
+        def fake_generate(prefix, **settings):
+            self.assertEqual(tok.decode(prefix[0].tolist()), "User: Hello\nAssistant: ")
+            self.assertLessEqual(settings["max_new_tokens"], 64)
+            return torch.cat((prefix, torch.tensor([[79, 75, tok.EOS]])), dim=1)
+        with patch.object(model, "generate", side_effect=fake_generate):
+            report = answer(model, tok, "Hello", "en")
+            self.assertEqual(report["answer"], "OK")
+            self.assertTrue(report["experimental"])
+            self.assertEqual(report["status"], "complete")
+        for tail, status in (([79], "incomplete"), ([tok.BOS, 79, tok.EOS], "invalid"),
+                             ([27, tok.EOS], "invalid"), ([tok.EOS], "invalid")):
+            with patch.object(model, "generate", side_effect=lambda p, **kw: torch.cat((p, torch.tensor([tail])), dim=1)):
+                report = answer(model, tok, "Hello", "en")
+                self.assertEqual(report["status"], status)
+                self.assertIsNone(report["answer"])
+        with self.assertRaises(ValueError):
+            answer(model, tok, "x" * 2000, "en")
+        with self.assertRaises(ValueError):
+            answer(model, tok, "Hello", "en", 65)
 
     def check_native(self, run):
         exe = self.root / "predict"

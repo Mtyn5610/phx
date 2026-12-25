@@ -128,3 +128,18 @@ python -m phoenix_model.evaluate --run runs/seed-v1 --fa data/seed-v1/heldout-fa
 
 خروجی باید در مسیر تازه باشد. فایل manifest.json تعداد، حجم، هش فایل‌ها و تقسیم قالب‌ها را ثبت می‌کند. آزمون خودکار همین تنظیمات را در پوشه موقت اجرا می‌کند و اعداد را با برچسب PHX_SEED_V1 در گزارش CI می‌نویسد. وزن‌های آزمایشی پس از تست حذف می‌شوند. هر بخش آزمون فقط یک قالب دارد و برای سنجش توانایی عمومی مدل کافی نیست.
 
+
+## Local Mini text preview
+
+Once you have trained a trusted local Mini instruction checkpoint using the
+instructions in MINI_FA.md, run one bounded experimental request:
+
+```sh
+printf '%s\n' 'Write apple in uppercase.' | python -m phoenix_model.mini_chat \
+  --run runs/mini-v3-200 --language en --confirm-experimental
+````
+
+This returns a JSON result, never executes generated text, and omits invalid or
+incomplete answers. The complete flag is structural, not an accuracy or safety
+judgment. No network or conversation storage. Do not use for important decisions
+or supply private data. This entry point is not a generally capable assistant.

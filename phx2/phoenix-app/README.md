@@ -1,5 +1,7 @@
 # Phoenix native client (step 12)
 
+[راهنمای محاسبه آفلاین و اجرای نسخه آزمایشی](TIME_FA.md)
+
 Flutter shared source for Android, iOS and Windows. This is a functional development client, not a released app.
 It implements account registration/login/status, local AES-GCM vault notes, encrypted sync with conflict checks, and
 wallet claim-message/signature submission. The vault is compatible with the Python AES-GCM format (v1 read, v2 write).

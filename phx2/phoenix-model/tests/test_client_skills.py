@@ -23,6 +23,21 @@ class ClientSkills(unittest.TestCase):
         self.assertEqual(result["answer"] is None, failed)
         return result
 
+    def test_flutter_contract(self):
+        fixture = CLIENT.parents[1] / "phoenix-app/test/time_cases.json"
+        for mode, text, answer, *rest in json.loads(fixture.read_text(encoding="utf-8")):
+            with self.subTest(mode=mode, text=text):
+                if answer is None:
+                    expected = dict(source="unavailable", answer=None, error=rest[0])
+                    if len(rest) > 1:
+                        expected["row"] = rest[1]
+                else:
+                    expected = dict(source="deterministic", answer=answer,
+                                    skill="workday" if mode == "work" else "duration")
+                    if mode == "work":
+                        expected["rows"] = rest[0]
+                self.assertEqual(self.invoke(mode, text), expected)
+
     def test_shifts(self):
         self.assertEqual(self.invoke("کارکرد", "\ufeff۰۸:۳۰ تا ۱۲:۰۰\r\n13:00 to 17:15\r\n"),
                          dict(source="deterministic", skill="workday", rows=2, answer="7:45"))

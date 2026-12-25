@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'phoenix_api.dart';
 import 'phoenix_theme.dart';
 import 'vault.dart';
+import 'time_page.dart';
 
 void main() => runApp(const PhoenixApp());
 
@@ -190,6 +191,16 @@ class _PhoenixHomeState extends State<PhoenixHome> {
       child: ListView(padding:const EdgeInsets.all(16), children:[
         Text(status, key:const Key('status'), style:Theme.of(context).textTheme.titleMedium),
         if (busy) const LinearProgressIndicator(),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: FilledButton.icon(
+            icon: const Icon(Icons.schedule),
+            label: const Text('محاسبه زمان آفلاین'),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => const TimePage(),
+            )),
+          ),
+        ),
         section('حساب کاربری', [
           field(endpoint,'آدرس HTTPS سرور'), field(email,'ایمیل'), field(password,'رمز حساب',secret:true),
           Wrap(spacing:8,runSpacing:8,children:[

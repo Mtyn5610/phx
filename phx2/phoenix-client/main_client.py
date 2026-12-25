@@ -1,6 +1,12 @@
 import argparse
+import sys
 from getpass import getpass
 from pathlib import Path
+
+# The one-shot Mini client needs neither vault dependencies nor a passphrase.
+if __name__ == "__main__" and sys.argv[1:2] == ["mini"]:
+    from mini_client import run
+    raise SystemExit(run(sys.argv[2:]))
 
 from agent_core import LocalCodingSandbox, PhoenixClientAgent
 from agent_core.local_model import LocalModelClient, ModelUnavailable
@@ -9,7 +15,8 @@ from client_privacy import LocalPrivacyVault, PhoenixLocalMemory
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Phoenix offline development client")
+    parser = argparse.ArgumentParser(description="Phoenix offline development client",
+                                     epilog="For standalone skills run main_client.py mini --help")
     parser.add_argument("--vault", type=Path, default=Path.home()/".phoenix"/"vault.enc")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--run-python", type=Path, help="Run selected source in the restricted Docker runner")

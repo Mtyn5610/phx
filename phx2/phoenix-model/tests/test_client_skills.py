@@ -1,0 +1,54 @@
+"""Run the checkout client without site-packages, a vault, or a server."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+CLIENT = Path(__file__).resolve().parents[2] / "phoenix-client" / "main_client.py"
+
+
+class ClientSkills(unittest.TestCase):
+    def invoke(self, mode, raw, *options):
+        with tempfile.TemporaryDirectory() as cwd:
+            proc = subprocess.run([sys.executable, "-B", "-S", str(CLIENT), "mini", mode, *options],
+                                  input=raw if isinstance(raw, bytes) else raw.encode(),
+                                  cwd=cwd, capture_output=True, timeout=5)
+            self.assertFalse(list(Path(cwd).iterdir()))
+        self.assertEqual(proc.stderr, b"")
+        result = json.loads(proc.stdout)
+        failed = result["source"] == "unavailable"
+        self.assertEqual(proc.returncode, 2 if failed else 0)
+        self.assertEqual(result["answer"] is None, failed)
+        return result
+
+    def test_shifts(self):
+        self.assertEqual(self.invoke("کارکرد", "\ufeff۰۸:۳۰ تا ۱۲:۰۰\r\n13:00 to 17:15\r\n"),
+                         dict(source="deterministic", skill="workday", rows=2, answer="7:45"))
+        self.assertEqual(self.invoke("work", "00:00-12:00\n12:00-24:00")["answer"], "24:00")
+
+    def test_durations(self):
+        self.assertEqual(self.invoke("work", "٣:٣٠\n۰:۴۵\n1:00")["answer"], "5:15")
+        self.assertEqual(self.invoke("جمع", "1:50 + ۲۳:۳۰")["answer"], "25:20")
+        self.assertEqual(self.invoke("sum", "hello")["error"], "invalid_duration")
+        self.assertEqual(self.invoke("work", "0:01\n"*32)["answer"], "0:32")
+
+    def test_no_partial_totals(self):
+        for tail, reason in [("11:59-14:00", "overlap_or_order"), ("2:00", "mixed_formats"),
+                             ("22:00-01:00", "invalid_shift"), ("23:00-24:01", "invalid_shift"),
+                             ("13:00-13:00", "invalid_shift"), ("13:60-16:00", "invalid_row"),
+                             ("\n13:00-14:00", "invalid_row"), ("secret-marker", "invalid_row")]:
+            self.assertEqual(self.invoke("work", "08:00-12:00\n"+tail),
+                             dict(source="unavailable", answer=None, error=reason, row=2))
+        self.assertEqual(self.invoke("work", "23:59\n0:02")["error"], "over_24_hours")
+
+    def test_bounds(self):
+        for raw, reason in [(b"", "empty_input"), (b"\xff", "invalid_utf8"),
+                            ("0:00\n"*33, "row_count"), ("x"*4097, "input_too_large")]:
+            self.assertEqual(self.invoke("work", raw)["error"], reason)
+
+    def test_opt_in(self):
+        self.assertEqual(self.invoke("ask", "1:10 + 2:20")["error"], "trusted_run_and_consent_required")
+        self.assertEqual(self.invoke("ask", "hello", "--run", "missing", "--confirm-experimental"),
+                         dict(source="unavailable", answer=None, error="mini_unavailable"))

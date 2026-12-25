@@ -129,6 +129,21 @@ class MiniTests(unittest.TestCase):
         self.assertTrue(preview["experimental"])
         self.assertIn(preview["status"], ("complete", "invalid", "incomplete"))
         self.assertLessEqual(preview["generated_tokens"], 16)
+        # Exercise the real client against the same temporary V3 run and budget.
+        client = Path(__file__).resolve().parents[2] / "phoenix-client" / "main_client.py"
+        check = subprocess.run([sys.executable, str(client), "mini", "ask", "--run",
+                                str(run), "--confirm-experimental"], input="سلام".encode(),
+                               capture_output=True, timeout=30)
+        response = json.loads(check.stdout)
+        self.assertEqual(response["answer"], preview["answer"])
+        if preview["status"] == "complete":
+            self.assertEqual(response["source"], "experimental_mini")
+            self.assertEqual(check.returncode, 0)
+        else:
+            self.assertEqual(response["source"], "unavailable")
+            self.assertEqual(response["error"], preview["status"])
+            self.assertEqual(check.returncode, 2)
+        print("CLIENT_V3_SMOKE", response["source"], preview["status"])
         self.assertNotEqual(subprocess.run(cmd, input="", text=True, capture_output=True).returncode, 0)
         self.assertNotEqual(subprocess.run(cmd[:-1], input="hello", text=True, capture_output=True).returncode, 0)
 

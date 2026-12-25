@@ -1,5 +1,7 @@
 # Phoenix Python client
 
+[Standalone offline Mini CLI and Windows quick start (فارسی)](MINI_LOCAL_FA.md) — run `python main_client.py mini work` without installing client packages.
+
 This development client works locally without a hosted model. Install the tested
 dependencies, then run:
 

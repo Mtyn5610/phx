@@ -2,6 +2,7 @@
 
 Privacy-oriented assistant — development branch, not a production release.
 
+- [اجرای آفلاین Phoenix Mini و جمع کارکرد روزانه](phx2/phoenix-client/MINI_LOCAL_FA.md)
 - [گزارش اجرایی ۱۲ مرحله مطابق PDF](ROADMAP_FA.md)
 - [Phoenix Core — payment rules](phx2/phoenix-core/PAYMENTS.md)
 - [Phoenix Core — media and policy](phx2/phoenix-core/MEDIA.md)

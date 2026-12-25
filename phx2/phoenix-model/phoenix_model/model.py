@@ -38,6 +38,10 @@ class ModelConfig:
         return cls(width=64, layers=2, heads=4, kv_heads=2, hidden=128, context=64)
 
     @classmethod
+    def mini(cls):
+        return cls(width=128, layers=4, heads=4, kv_heads=2, hidden=384, context=384)
+
+    @classmethod
     def research(cls):
         # Scaling experiment, not a quality or hardware guarantee.
         return cls(width=768, layers=18, heads=12, kv_heads=4,
@@ -57,6 +61,25 @@ class RMSNorm(nn.Module):
 def rotate_half(x):
     first, second = x.chunk(2, dim=-1)
     return torch.cat((-second, first), dim=-1)
+
+
+class _DecodeBuffer:
+    """One layer of a single request. Allocate only the requested token budget."""
+    def __init__(self, capacity):
+        self.capacity = capacity
+        self.length = 0
+
+    def append(self, k, v):
+        if not self.length:
+            shape = (*k.shape[:2], self.capacity, k.shape[-1])
+            self.keys, self.values = k.new_empty(shape), v.new_empty(shape)
+        end = self.length + k.shape[2]
+        if end > self.capacity:
+            raise ValueError("Cache capacity exceeded")
+        self.keys[:, :, self.length:end].copy_(k)
+        self.values[:, :, self.length:end].copy_(v)
+        self.length = end
+        return self.keys[:, :, :end], self.values[:, :, :end]
 
 
 class CausalAttention(nn.Module):
@@ -105,6 +128,13 @@ class CausalAttention(nn.Module):
         """Prefill a causal prompt or append exactly one new token."""
         if self.training:
             raise RuntimeError("KV cache is only supported in eval mode")
+        if isinstance(past, _DecodeBuffer):
+            offset = past.length
+            if (offset and x.shape[1] != 1) or offset + x.shape[1] > self.cos.shape[0]:
+                raise ValueError("Invalid cached decode length")
+            q, k, v = self._project(x, offset)
+            k, v = past.append(k, v)
+            return self._attend(q, k, v, causal=offset == 0), past
         offset = 0 if past is None else past[0].shape[2]
         length = x.shape[1]
         if (past is not None and length != 1) or offset + length > self.cos.shape[0]:
@@ -172,7 +202,7 @@ class PhoenixTransformer(nn.Module):
         return logits, loss
 
     @torch.no_grad()
-    def _decode(self, tokens, past=None):
+    def _decode(self, tokens, past=None, *, last_only=False):
         """Internal request-local state. The model never retains prompt caches."""
         if self.training:
             raise RuntimeError("KV cache is only supported in eval mode")
@@ -186,11 +216,13 @@ class PhoenixTransformer(nn.Module):
         for i, block in enumerate(self.blocks):
             x, cache = block.decode(x, None if past is None else past[i])
             caches.append(cache)
+        if last_only:
+            x = x[:, -1:, :]
         return self.head(self.norm(x)), tuple(caches)
 
     @torch.no_grad()
     def generate(self, tokens, *, max_new_tokens: int = 64, eos_id: int | None = 257,
-                 use_cache: bool = True):
+                 use_cache: bool = True, preallocate: bool = False):
         """Bounded greedy generation; the cache lasts only for this call."""
         if self.training:
             raise RuntimeError("Set eval mode before generation")
@@ -206,10 +238,13 @@ class PhoenixTransformer(nn.Module):
         if max_new_tokens == 0:
             return tokens
         past = None
+        if use_cache and preallocate:
+            capacity = tokens.shape[1] + max_new_tokens - 1
+            past = tuple(_DecodeBuffer(capacity) for _ in self.blocks)
         for step in range(max_new_tokens):
             if use_cache:
                 decode_tokens = tokens if step == 0 else tokens[:, -1:]
-                logits, past = self._decode(decode_tokens, past)
+                logits, past = self._decode(decode_tokens, past, last_only=True)
             else:
                 logits, _ = self(tokens)
             next_token = logits[:, -1, :].argmax(dim=-1, keepdim=True)
@@ -217,3 +252,4 @@ class PhoenixTransformer(nn.Module):
             if eos_id is not None and int(next_token.item()) == eos_id:
                 break
         return tokens
+

@@ -1,4 +1,6 @@
 import json
+import shutil
+import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -7,7 +9,9 @@ import torch
 from safetensors.torch import load_file
 
 from prepare_mini import prepare
-from phoenix_model.answers import assess, benchmark
+from phoenix_model.answers import assess, benchmark, familiar
+from phoenix_model.evaluate import restore
+from phoenix_model.pack import pack
 from phoenix_model.mini import fit, encode, read_rows
 from phoenix_model import ByteTokenizer, ModelConfig, PhoenixTransformer
 
@@ -66,5 +70,35 @@ class MiniTests(unittest.TestCase):
         run = self.root / "mini"
         metrics = fit(self.data, run, 200)
         results = assess(run, self.data)
-        self.assertEqual(sum(r["total"] for r in results.values()), 84)
+        self.assertEqual(sum(results[k]["total"] for k in ("fa", "en", "code")), 84)
+        self.assertEqual(results["familiar"]["total"], 36)
+        seen = {r["turns"][0] for r in read_rows(self.data, "train")}
+        self.assertTrue(all(r["turns"][0] not in seen for r in familiar()))
         print("PHX_MINI_V2", json.dumps([metrics, results, benchmark(run)]))
+        if shutil.which("g++"):
+            self.check_native(run)
+
+    def check_native(self, run):
+        exe = self.root / "predict"
+        path = self.root / "weights.phm"
+        source = Path(__file__).resolve().parents[1] / "native" / "mini.cpp"
+        subprocess.run(["g++", "-O3", "-std=c++17", str(source), "-o", str(exe)], check=True)
+        model, tok = restore(run)
+        prompts = [[tok.BOS], [tok.BOS, 5, 6, 259, 17],
+                   [tok.BOS] + tok.encode("کاربر: رنگ آسمان چیست؟", boundaries=False)]
+        baseline = [model(torch.tensor([ids]))[0][0,-1].detach() for ids in prompts]
+        size = pack(model, path, reference=True)
+        raw = (run/"model.safetensors").stat().st_size
+        self.assertLess(size, raw // 3)
+        errors = []
+        for ids, original in zip(prompts, baseline):
+            output = subprocess.check_output([str(exe), str(path), *map(str, ids)], text=True)
+            logits = torch.tensor([float(x) for x in output.split()])
+            ref = model(torch.tensor([ids]))[0][0,-1].detach()
+            torch.testing.assert_close(logits, ref, rtol=0.0002, atol=0.0002)
+            errors.append(float((original-logits).abs().max()))
+        print("PHX_PACK", raw, size, "max_logit_error_vs_fp32", max(errors))
+        for bad in ("-1", str(tok.VOCAB_SIZE), "256invalid"):
+            self.assertNotEqual(subprocess.run([str(exe), str(path), bad]).returncode, 0)
+        path.write_bytes(path.read_bytes()[:-1])
+        self.assertNotEqual(subprocess.run([str(exe), str(path), "256"]).returncode, 0)

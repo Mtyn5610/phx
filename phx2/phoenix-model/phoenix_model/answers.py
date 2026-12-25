@@ -17,6 +17,22 @@ def normalized(text):
         str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))
 
 
+def familiar():
+    """Unseen inputs to practiced tasks, never pooled with the held-out families."""
+    rows = []
+    for i, word in enumerate(("train", "tiger", "farm", "forest", "plane", "salt",
+                              "water", "mirror", "cup", "school", "rat", "bridge")):
+        n = i + 25
+        digits = str(n).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
+        for lang, question, answer in [
+            ("fa", f"عدد {digits} زوج است یا فرد؟", "فرد" if n % 2 else "زوج"),
+            ("en", f"Write {word} in uppercase.", word.upper()),
+            ("code", f"Output of print(len(range({n})))?", str(n)),
+        ]:
+            rows.append(dict(language=lang, family="familiar", turns=[question, answer]))
+    return rows
+
+
 @torch.inference_mode()
 def assess(run, data, *, show=False):
     meta = json.loads(read_text(run/"run.json"))
@@ -24,8 +40,8 @@ def assess(run, data, *, show=False):
         raise ValueError("Wrong evaluation dataset")
     model, tok = restore(run)
     totals = {}
-    for lang in ("fa", "en", "code"):
-        rows = read_rows(data, "heldout-" + lang)
+    for lang in ("fa", "en", "code", "familiar"):
+        rows = (familiar() if lang == "familiar" else read_rows(data, "heldout-" + lang))
         exact = complete = manual = 0
         for row in rows:
             prefix = [tok.BOS] + tok.encode(prompt(row), boundaries=False)

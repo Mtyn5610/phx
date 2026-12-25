@@ -1,5 +1,7 @@
 # Phoenix scratch model research
 
+[راهنمای Phoenix Mini، ذخیره و ادامه آموزش، ارزیابی و خروجی ۸ بیتی](MINI_FA.md)
+
 This module implements a decoder-only language model from random weights.
 PyTorch provides tensor kernels/autograd, not pretrained weights. Architecture:
 causal grouped-query attention, rotary positions, RMSNorm, SwiGLU, tied token
@@ -10,6 +12,7 @@ claimed to be a production tokenizer.
 | Profile | Width | Layers | Heads / KV | Context (bytes/tokens) | Purpose |
 |---|---:|---:|---:|---:|---|
 | smoke | 64 | 2 | 4 / 2 | 64 | CPU correctness and tiny synthetic fit |
+| mini | 128 | 4 | 4 / 2 | 384 | CPU instruction experiment via phoenix_model.mini |
 | tiny | 256 | 6 | 8 / 2 | 1024 | development experiments |
 | research | 768 | 18 | 12 / 4 | 4096 | scaling research, requires capacity planning |
 
@@ -19,8 +22,9 @@ Greedy inference now uses a request-local compact grouped KV cache: prompt
 prefill once, then only one token per step with the correct RoPE offset. The
 uncached reference path remains available as `use_cache=False`. Attention still
 expands K/V temporarily for the portable kernel; cache growth uses tensor
-concatenation, not a preallocated or paged cache. Distributed training,
-packing, quantization, a larger representative multilingual tokenizer, instruction data,
+concatenation by default, with optional per-request preallocation. Mini adds
+synthetic instruction fixtures and weight-only int8 export. Distributed training,
+sequence packing, a larger representative multilingual tokenizer, representative instruction data,
 safety eval, and separate voice/vision models are future work.
 
 ## Run tests
@@ -123,3 +127,4 @@ python -m phoenix_model.evaluate --run runs/seed-v1 --fa data/seed-v1/heldout-fa
 ```
 
 خروجی باید در مسیر تازه باشد. فایل manifest.json تعداد، حجم، هش فایل‌ها و تقسیم قالب‌ها را ثبت می‌کند. آزمون خودکار همین تنظیمات را در پوشه موقت اجرا می‌کند و اعداد را با برچسب PHX_SEED_V1 در گزارش CI می‌نویسد. وزن‌های آزمایشی پس از تست حذف می‌شوند. هر بخش آزمون فقط یک قالب دارد و برای سنجش توانایی عمومی مدل کافی نیست.
+

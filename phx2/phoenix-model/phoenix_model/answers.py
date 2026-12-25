@@ -40,8 +40,13 @@ def assess(run, data, *, show=False):
         raise ValueError("Wrong evaluation dataset")
     model, tok = restore(run)
     totals = {}
-    for lang in ("fa", "en", "code", "familiar"):
-        rows = (familiar() if lang == "familiar" else read_rows(data, "heldout-" + lang))
+    # Diagnostic only: a fixed subset of the training set for the same three tasks.
+    train = read_rows(data, "train")
+    recall = [row for family in ("parity", "caps", "range")
+              for row in [r for r in train if r["family"] == family][:12]]
+    sections = {lang: read_rows(data, "heldout-" + lang) for lang in ("fa", "en", "code")}
+    sections.update(familiar=familiar(), train_recall=recall)
+    for lang, rows in sections.items():
         exact = complete = manual = 0
         for row in rows:
             prefix = [tok.BOS] + tok.encode(prompt(row), boundaries=False)
@@ -59,7 +64,7 @@ def assess(run, data, *, show=False):
             complete += int(valid)
             manual += int(correct and row["family"].startswith("manual-"))
             if show:
-                print(json.dumps(dict(question=prompt(row), answer=answer, expected=expected,
+                print(json.dumps(dict(section=lang, question=prompt(row), answer=answer, expected=expected,
                                       correct=correct), ensure_ascii=True))
         totals[lang] = dict(exact=exact, total=len(rows), complete=complete, manual_exact=manual)
     return totals

@@ -75,6 +75,11 @@ class MiniTests(unittest.TestCase):
         seen = {r["turns"][0] for r in read_rows(self.data, "train")}
         self.assertTrue(all(r["turns"][0] not in seen for r in familiar()))
         print("PHX_MINI_V2", json.dumps([metrics, results, benchmark(run)]))
+        self.assertEqual(results["train_recall"]["total"], 36)
+        continued = self.root / "continued"
+        later = fit(self.data, continued, 400, resume=run)
+        self.assertEqual(later["steps"], 600)
+        print("PHX_CONTINUED", json.dumps([later, assess(continued, self.data)]))
         if shutil.which("g++"):
             self.check_native(run)
 

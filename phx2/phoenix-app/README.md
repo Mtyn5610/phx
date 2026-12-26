@@ -26,3 +26,5 @@ No store publishing, code-signing, production backend, real blockchain payment o
 Native platform wake-word capture / background permissions, OS keystore integration, real speech/media provider linking,
 wallet SDK integration, localized UI beyond Persian, accessibility/device testing, and production release signing remain.
 The UI is a prototype for authenticated and local-vault operations, not a full native AI assistant.
+
+[آزمایش اختیاری Mini در Windows](MINI_WINDOWS_FA.md)

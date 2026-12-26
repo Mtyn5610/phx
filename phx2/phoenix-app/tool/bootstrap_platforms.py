@@ -23,3 +23,13 @@ with tempfile.TemporaryDirectory() as tmp:
     if "android.permission.INTERNET" not in data:
         data = data.replace("<application", '<uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
         manifest.write_text(data, encoding="utf-8")
+
+cmake = root / "windows/CMakeLists.txt"
+if "add_library(phoenix_mini " not in cmake.read_text(encoding="utf-8"):
+    with cmake.open("a", encoding="utf-8") as out:
+        out.write("""
+add_library(phoenix_mini SHARED "../../phoenix-model/native/bridge.cpp")
+target_compile_features(phoenix_mini PRIVATE cxx_std_17)
+target_compile_options(phoenix_mini PRIVATE /EHsc)
+install(TARGETS phoenix_mini RUNTIME DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
+""")

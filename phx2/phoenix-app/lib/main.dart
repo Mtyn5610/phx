@@ -7,6 +7,7 @@ import 'phoenix_theme.dart';
 import 'vault.dart';
 import 'time_page.dart';
 import 'guide_page.dart';
+import 'mini_page.dart';
 
 void main() => runApp(const PhoenixApp());
 
@@ -204,6 +205,8 @@ class _PhoenixHomeState extends State<PhoenixHome> {
         ),
         OutlinedButton.icon(icon: const Icon(Icons.help_outline), label: const Text('راهنمای محلی'),
           onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const GuidePage()))),
+        if (Platform.isWindows) OutlinedButton(onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const MiniPage())), child: const Text('آزمایش Mini محلی')),
         section('حساب کاربری', [
           field(endpoint,'آدرس HTTPS سرور'), field(email,'ایمیل'), field(password,'رمز حساب',secret:true),
           Wrap(spacing:8,runSpacing:8,children:[

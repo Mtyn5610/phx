@@ -100,7 +100,7 @@ def example_loss(logits, targets):
 
 
 def fit(data, output, steps, resume=None, every=0, patience=0, *, cap_duration=False,
-        seed=42, objective="token", digit_policy="default", profile="mini", shuffle=False):
+        seed=42, objective="token", digit_policy="default", profile="mini", shuffle=False, lm_run=None):
     """Steps are additional steps; optional patience counts validation checks."""
     if (not 1 <= steps <= 100000 or every < 0 or patience < 0
             or (patience and not every) or output.exists() or not output.parent.is_dir()):
@@ -130,6 +130,8 @@ def fit(data, output, steps, resume=None, every=0, patience=0, *, cap_duration=F
         if not duration or not other:
             raise ValueError("Expected duration and general training examples")
     start = 0
+    if lm_run is not None:
+        spec["lm_run"] = digest(lm_run/"run.json")
     if resume:
         checks = json.loads(read_text(resume/"resume.json"))
         if (digest(resume/"run.json") != checks["run"]
@@ -146,7 +148,12 @@ def fit(data, output, steps, resume=None, every=0, patience=0, *, cap_duration=F
     else:
         text = "\n".join(prompt(r) + r["turns"][-1] for r in train)
         tok = ByteBPETokenizer.train(text, target_vocab_size=512, digit_policy=digit_policy)
-        model = PhoenixTransformer(replace(config, vocab_size=tok.VOCAB_SIZE))
+        if lm_run is None:
+            model = PhoenixTransformer(replace(config, vocab_size=tok.VOCAB_SIZE))
+        else:
+            model, source_tok = restore(lm_run)
+            if source_tok.to_dict() != tok.to_dict():
+                raise ValueError("Different LM tokenizer")
     if model.config != replace(config, vocab_size=tok.VOCAB_SIZE):
         raise ValueError("Checkpoint architecture mismatch")
     optimizer = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=0.01)
@@ -223,6 +230,7 @@ if __name__ == "__main__":
     parser.add_argument("--shuffle", action="store_true", help="Shuffle without replacement per epoch")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--objective", choices=("token", "example"), default="token")
+    parser.add_argument("--lm-run", type=Path, help="Trusted local LM initialization; repeat for resume")
     parser.add_argument("--resume", type=Path)
     parser.add_argument("--steps", type=int, default=200)
     parser.add_argument("--every", type=int, default=100)
@@ -231,4 +239,5 @@ if __name__ == "__main__":
     parser.add_argument("--confirm-authorized-data", action="store_true", required=True)
     args = parser.parse_args()
     print(json.dumps(fit(args.data, args.output, args.steps, args.resume, args.every, args.patience,
-                         seed=args.seed, profile=args.profile, shuffle=args.shuffle, objective=args.objective, digit_policy=args.digit_policy)))
+                         seed=args.seed, profile=args.profile, shuffle=args.shuffle, lm_run=args.lm_run,
+                         objective=args.objective, digit_policy=args.digit_policy)))

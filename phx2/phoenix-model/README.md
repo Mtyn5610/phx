@@ -143,3 +143,5 @@ This returns a JSON result, never executes generated text, and omits invalid or
 incomplete answers. The complete flag is structural, not an accuracy or safety
 judgment. No network or conversation storage. Do not use for important decisions
 or supply private data. This entry point is not a generally capable assistant.
+
+[تألیف و بازبینی آفلاین دادهٔ شاهد](EVIDENCE_DATA_FA.md)

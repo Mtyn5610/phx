@@ -30,7 +30,9 @@ def load_mini(run):
         raise ValueError("Oversized tokenizer")
     meta = json.loads((run / "run.json").read_text(encoding="utf-8"))
     cfg = ModelConfig(**meta["config"])
-    if (asdict(cfg) != asdict(replace(ModelConfig.mini(), vocab_size=cfg.vocab_size))
+    profile = meta.get("metrics", {}).get("spec", {}).get("profile", "mini")
+    expected = {"mini": ModelConfig.mini(), "wide": ModelConfig.mini_wide()}.get(profile)
+    if (expected is None or asdict(cfg) != asdict(replace(expected, vocab_size=cfg.vocab_size))
             or meta.get("metrics", {}).get("spec", {}).get("version") != VERSION):
         raise ValueError("Expected an instruction-trained Mini checkpoint")
     return restore(run)

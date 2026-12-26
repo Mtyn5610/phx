@@ -21,9 +21,10 @@ def weights(model):
 @torch.no_grad()
 def pack(model, output, *, reference=False):
     cfg = model.config
-    if cfg != replace(ModelConfig.mini(), vocab_size=cfg.vocab_size):
+    wide = cfg == replace(ModelConfig.mini_wide(), vocab_size=cfg.vocab_size)
+    if not wide and cfg != replace(ModelConfig.mini(), vocab_size=cfg.vocab_size):
         raise ValueError("Expected the Mini architecture")
-    blob = bytearray(struct.pack("<4sI", b"PHM1", cfg.vocab_size))
+    blob = bytearray(struct.pack("<4sI", b"PHW1" if wide else b"PHM1", cfg.vocab_size))
     for param in weights(model):
         x = param.detach().cpu().float()
         if not torch.isfinite(x).all():

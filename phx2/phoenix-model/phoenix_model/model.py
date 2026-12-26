@@ -42,6 +42,10 @@ class ModelConfig:
         return cls(width=128, layers=4, heads=4, kv_heads=2, hidden=384, context=384)
 
     @classmethod
+    def mini_wide(cls):
+        return cls(width=192, layers=4, heads=6, kv_heads=3, hidden=576, context=384)
+
+    @classmethod
     def research(cls):
         # Scaling experiment, not a quality or hardware guarantee.
         return cls(width=768, layers=18, heads=12, kv_heads=4,

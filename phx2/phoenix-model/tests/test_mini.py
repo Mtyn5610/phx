@@ -170,11 +170,59 @@ class MiniTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             answer(model, tok, "Hello", "en", 65)
 
-    def check_native(self, run):
+    def test_shuffled_short_batch(self):
+        from phoenix_model.mini import batch
+
+        train = read_rows(self.data, "train")[:8]
+        val = read_rows(self.data, "val")[:1]
+        with patch("phoenix_model.mini.read_rows", side_effect=[train, val]), \
+                patch("phoenix_model.mini.validation", return_value=1.), \
+                patch("phoenix_model.mini.batch", wraps=batch) as batches:
+            stats = fit(self.data, self.root/"epoch", 4, shuffle=True)
+        self.assertEqual(stats["examples"], 16)
+        groups = [call.args[0] for call in batches.call_args_list]
+        self.assertEqual(list(map(len, groups)), [6, 2, 6, 2])
+        first, second = [{id(x) for x in groups[i]+groups[i+1]} for i in (0, 2)]
+        self.assertEqual(len(first), 8)
+        self.assertEqual(first, second)
+
+    def test_wide_shuffle_resume(self):
+        from phoenix_model.mini_chat import load_mini
+
+        full, chunk, resumed = (self.root / name for name in ("full", "chunk", "resumed"))
+        options = dict(profile="wide", shuffle=True, seed=173)
+        fit(self.data, full, 4, **options)
+        fit(self.data, chunk, 2, **options)
+        fit(self.data, resumed, 2, chunk, **options)
+        for name in ("model.safetensors", "adam.safetensors"):
+            a, b = load_file(str(full/name)), load_file(str(resumed/name))
+            self.assertEqual(a.keys(), b.keys())
+            for key in a:
+                self.assertTrue(torch.equal(a[key], b[key]), key)
+        for mismatch in (dict(options, profile="mini"), dict(options, shuffle=False)):
+            with self.assertRaises(ValueError):
+                fit(self.data, self.root/"wrong", 1, chunk, **mismatch)
+        model, tok = load_mini(full)
+        self.assertEqual(model.config.width, 192)
+        question = "سلام فونیکس"
+        client = Path(__file__).resolve().parents[2]/"phoenix-client"/"main_client.py"
+        result = subprocess.run([sys.executable, str(client), "mini", "ask", "--run",
+                                 str(full), "--confirm-experimental"], input=question.encode(),
+                                capture_output=True, timeout=30)
+        expected = answer(model, tok, question, "fa", max_new_tokens=16)
+        self.assertEqual(result.returncode, 0 if expected["answer"] else 2)
+        response = json.loads(result.stdout)
+        self.assertEqual(response["answer"], expected["answer"])
+        self.assertTrue(response["experimental"])
+        if shutil.which("g++"):
+            self.check_native(full, wide=True)
+
+    def check_native(self, run, wide=False):
         exe = self.root / "predict"
         path = self.root / "weights.phm"
         source = Path(__file__).resolve().parents[1] / "native" / "mini.cpp"
-        subprocess.run(["g++", "-O3", "-std=c++17", str(source), "-o", str(exe)], check=True)
+        flags = ["-DPHOENIX_WIDE"] if wide else []
+        subprocess.run(["g++", "-O3", "-std=c++17", *flags, str(source), "-o", str(exe)], check=True)
         model, tok = restore(run)
         prompts = [[tok.BOS], [tok.BOS, 5, 6, 259, 17],
                    [tok.BOS] + tok.encode("کاربر: رنگ آسمان چیست؟", boundaries=False)]
@@ -192,5 +240,9 @@ class MiniTests(unittest.TestCase):
         print("PHX_PACK", raw, size, "max_logit_error_vs_fp32", max(errors))
         for bad in ("-1", str(tok.VOCAB_SIZE), "256invalid"):
             self.assertNotEqual(subprocess.run([str(exe), str(path), bad]).returncode, 0)
-        path.write_bytes(path.read_bytes()[:-1])
+        blob = path.read_bytes()
+        self.assertEqual(blob[:4], b"PHW1" if wide else b"PHM1")
+        path.write_bytes((b"PHM1" if wide else b"PHW1") + blob[4:])
+        self.assertNotEqual(subprocess.run([str(exe), str(path), "256"]).returncode, 0)
+        path.write_bytes(blob[:-1])
         self.assertNotEqual(subprocess.run([str(exe), str(path), "256"]).returncode, 0)

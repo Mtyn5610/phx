@@ -12,7 +12,14 @@
 
 namespace phoenix {
 using Vec = std::vector<float>;
-constexpr int D=128, K=64, H=384, L=4, C=384, A=32;
+#ifdef PHOENIX_WIDE
+constexpr int D=192;
+constexpr uint32_t MAGIC=0x31574850; // PHW1
+#else
+constexpr int D=128;
+constexpr uint32_t MAGIC=0x314d4850; // PHM1
+#endif
+constexpr int K=D/2, H=D*3, L=4, C=384, A=32;
 
 template<class T>
 std::vector<T> read(std::istream& f, int n) {
@@ -82,8 +89,8 @@ struct Model {
     Vec final_norm;
     static int header(std::istream& f) {
         auto h=read<uint32_t>(f,2);
-        if (h[0]!=0x314d4850 || h[1]<258 || h[1]>770)
-            throw std::runtime_error("invalid PHM1 header");
+        if (h[0]!=MAGIC || h[1]<258 || h[1]>770)
+            throw std::runtime_error("invalid Mini header");
         return int(h[1]);
     }
     explicit Model(std::istream& f) : embedding(f,header(f),D) {
@@ -115,7 +122,7 @@ struct Session {
             std::copy(v.begin(),v.end(),values.begin()+base+pos*K);
             Vec y(D);
             std::array<float,C> scores;
-            for (int head=0;head<4;++head) {
+            for (int head=0;head<D/A;++head) {
                 int offset=base+(head/2)*A;
                 for (int t=0;t<=pos;++t) {
                     float dot=0;

@@ -100,7 +100,7 @@ def example_loss(logits, targets):
 
 
 def fit(data, output, steps, resume=None, every=0, patience=0, *, cap_duration=False,
-        seed=42, objective="token", digit_policy="default"):
+        seed=42, objective="token", digit_policy="default", profile="mini", shuffle=False):
     """Steps are additional steps; optional patience counts validation checks."""
     if (not 1 <= steps <= 100000 or every < 0 or patience < 0
             or (patience and not every) or output.exists() or not output.parent.is_dir()):
@@ -114,6 +114,13 @@ def fit(data, output, steps, resume=None, every=0, patience=0, *, cap_duration=F
     val = read_rows(data, "val")
     spec = dict(version=VERSION, dataset=digest(data/"manifest.json"), batch_size=BATCH,
                 lr=LR, seed=seed, objective=objective, torch_version=str(torch.__version__))
+    if profile not in ("mini", "wide") or (shuffle and cap_duration):
+        raise ValueError("Invalid Mini profile or sampling combination")
+    config = ModelConfig.mini_wide() if profile == "wide" else ModelConfig.mini()
+    if profile != "mini":
+        spec["profile"] = profile
+    if shuffle:
+        spec["sampling"] = "epoch-permutation-v1"
     if digit_policy != "default":
         spec["digit_policy"] = digit_policy
     if cap_duration:
@@ -139,7 +146,9 @@ def fit(data, output, steps, resume=None, every=0, patience=0, *, cap_duration=F
     else:
         text = "\n".join(prompt(r) + r["turns"][-1] for r in train)
         tok = ByteBPETokenizer.train(text, target_vocab_size=512, digit_policy=digit_policy)
-        model = PhoenixTransformer(replace(ModelConfig.mini(), vocab_size=tok.VOCAB_SIZE))
+        model = PhoenixTransformer(replace(config, vocab_size=tok.VOCAB_SIZE))
+    if model.config != replace(config, vocab_size=tok.VOCAB_SIZE):
+        raise ValueError("Checkpoint architecture mismatch")
     optimizer = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=0.01)
     if resume:
         state = load_file(str(resume/"adam.safetensors"))
@@ -159,13 +168,25 @@ def fit(data, output, steps, resume=None, every=0, patience=0, *, cap_duration=F
     best_step = metrics.get("best_validation_step", metrics.get("steps", 0))
     stale = 0
     model.train()
+    epoch_steps = math.ceil(len(train) / BATCH)
+    order = None
     for step in range(start+1, start+steps+1):
-        if cap_duration:
+        if shuffle:
+            epoch, offset = divmod(step - 1, epoch_steps)
+            if order is None or offset == 0:
+                # Rebuild the same permutation on a mid-epoch resume.
+                generator = torch.Generator().manual_seed(seed + epoch)
+                order = torch.randperm(len(train), generator=generator).tolist()
+            ids = order[offset*BATCH:(offset+1)*BATCH]
+        elif cap_duration:
             ids = [other[i] for i in torch.randint(len(other), (BATCH-1,), generator=rng).tolist()]
             ids.append(duration[torch.randint(len(duration), (1,), generator=rng).item()])
         else:
             ids = torch.randint(len(train), (BATCH,), generator=rng).tolist()
         x, y = batch([train[i] for i in ids])
+        if shuffle:
+            metrics["examples"] = metrics.get("examples", 0) + len(ids)
+            metrics["input_tokens"] = metrics.get("input_tokens", 0) + sum(len(train[i][0]) for i in ids)
         metrics["duration_draws"] = metrics.get("duration_draws", 0) + sum(i in duration_ids for i in ids)
         metrics["target_tokens"] = metrics.get("target_tokens", 0) + int((y != -100).sum())
         optimizer.zero_grad(set_to_none=True)
@@ -198,6 +219,8 @@ if __name__ == "__main__":
     parser.add_argument("--data", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--digit-policy", choices=("default", "digits-v1"), default="default")
+    parser.add_argument("--profile", choices=("mini", "wide"), default="mini")
+    parser.add_argument("--shuffle", action="store_true", help="Shuffle without replacement per epoch")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--objective", choices=("token", "example"), default="token")
     parser.add_argument("--resume", type=Path)
@@ -208,4 +231,4 @@ if __name__ == "__main__":
     parser.add_argument("--confirm-authorized-data", action="store_true", required=True)
     args = parser.parse_args()
     print(json.dumps(fit(args.data, args.output, args.steps, args.resume, args.every, args.patience,
-                         seed=args.seed, objective=args.objective, digit_policy=args.digit_policy)))
+                         seed=args.seed, profile=args.profile, shuffle=args.shuffle, objective=args.objective, digit_policy=args.digit_policy)))

@@ -237,7 +237,8 @@ class PhoenixTransformer(nn.Module):
         if (tokens.ndim != 2 or tokens.shape[0] != 1
                 or not 1 <= tokens.shape[1] <= self.config.context or tokens.dtype != torch.long):
             raise ValueError("Expected one bounded nonempty prompt")
-        if tokens.shape[1] + max_new_tokens > self.config.context:
+        # The final prediction is returned, never fed back into the cache.
+        if tokens.shape[1] + max_new_tokens - 1 > self.config.context:
             raise ValueError("Generation exceeds context; shorten prompt or budget")
         if max_new_tokens == 0:
             return tokens

@@ -52,7 +52,7 @@ def answer(model, tokenizer, question, language, max_new_tokens=MAX_REPLY_TOKENS
         raise ValueError("Invalid or oversized question or generation budget")
     prefix = [tokenizer.BOS] + tokenizer.encode(
         prompt({"language": language, "turns": [question, ""]}), boundaries=False)
-    budget = min(max_new_tokens, model.config.context - len(prefix))
+    budget = min(max_new_tokens, model.config.context - len(prefix) + 1)
     if budget < 1:
         raise ValueError("Question exceeds model context")
     ids = model.generate(torch.tensor([prefix], dtype=torch.long),

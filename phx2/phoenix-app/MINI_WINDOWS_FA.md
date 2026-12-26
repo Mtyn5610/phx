@@ -22,8 +22,8 @@ python -m phoenix_model.desktop --trusted-run "$lab/run" --output "$env:LOCALAPP
 cd ../phoenix-app
 python tool/bootstrap_platforms.py
 flutter pub get
-flutter build windows --debug
-.\build\windows\x64\runner\Debug\phoenix_app.exe
+flutter build windows --release
+.\build\windows\x64\runner\Release\phoenix_app.exe
 ~~~
 
 در «آزمایش Mini محلی» هش را وارد کنید، زبان را انتخاب کنید، مثلاً «سلام فونیکس» بنویسید و فقط با تأیید صریح اجرا کنید. تست دستی را با شبکهٔ قطع، هش اشتباه و فایل غایب هم انجام دهید. هیچ حساب یا Python در زمان اجرای برنامه لازم نیست. برنامه را از پوشهٔ قابل اعتماد همراه DLL خودش اجرا کنید. پرسش و هش در این صفحه ذخیره یا ارسال نمی‌شوند. برای غیرفعال کردن، صفحه را ببندید و بستهٔ شخصی را از مسیر ثابت خارج کنید.

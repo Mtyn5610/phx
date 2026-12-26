@@ -20,7 +20,7 @@ flutter run
 Native project folders are generated from the SDK, not hand-maintained. Build targets:
 - Android: `flutter build apk --debug`
 - iOS (macOS with Xcode): `flutter build ios --simulator --no-codesign`
-- Windows (Windows + Visual Studio C++ tools): `flutter build windows --debug`
+- Windows (Windows + Visual Studio C++ tools): `flutter build windows --release`
 
 No store publishing, code-signing, production backend, real blockchain payment or micro­phone recording is performed.
 Native platform wake-word capture / background permissions, OS keystore integration, real speech/media provider linking,

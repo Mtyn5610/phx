@@ -49,8 +49,8 @@ jobs:
             artifact: phx2/phoenix-app/build/ios/iphonesimulator/Runner.app
           - os: windows-2022
             target: windows
-            build: flutter build windows --debug
-            artifact: phx2/phoenix-app/build/windows/x64/runner/Debug
+            build: flutter build windows --release
+            artifact: phx2/phoenix-app/build/windows/x64/runner/Release
     name: build-${{ matrix.target }}
     runs-on: ${{ matrix.os }}
     defaults:
@@ -84,7 +84,8 @@ jobs:
       - name: Exercise packaged Windows DLL
         if: matrix.target == 'windows'
         run: |
-          $env:PHOENIX_TEST_LIB = (Resolve-Path "build/windows/x64/runner/Debug/phoenix_mini.dll").Path
+          ./tool/windows_launch.ps1
+          $env:PHOENIX_TEST_LIB = (Resolve-Path "build/windows/x64/runner/Release/phoenix_mini.dll").Path
           flutter test test/mini_page_test.dart
       - uses: actions/upload-artifact@v4
         with:
@@ -92,3 +93,13 @@ jobs:
           path: ${{ matrix.artifact }}
           if-no-files-found: error
           retention-days: 7
+
+      # Upload first so instrumented test builds cannot replace user binaries.
+      - name: Exercise Windows app routes on clean runner
+        if: matrix.target == 'windows'
+        timeout-minutes: 6
+        run: flutter test --no-pub -d windows integration_test/offline_test.dart
+      - name: Exercise offline Android emulator if KVM is available
+        if: matrix.target == 'android'
+        timeout-minutes: 11
+        run: bash tool/emulator.sh

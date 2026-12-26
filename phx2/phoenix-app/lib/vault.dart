@@ -65,7 +65,7 @@ class LocalVaultFile {
     if (!await file.exists()) return null;
     final size = await file.length();
     if (size == 0 || size > VaultCodec.maxBytes) throw const FormatException('Invalid vault file');
-    return file.readAsString();
+    return ascii.decode(await file.openRead(0, size).expand((chunk) => chunk).toList());
   }
 
   Future<void> write(String encrypted) async {
@@ -81,4 +81,38 @@ class LocalVaultFile {
       if (await tmp.exists()) await tmp.delete();
     }
   }
+}
+
+// Accept only the two wire encodings emitted by our Python and Dart writers.
+Future<void> verifyPortable(String blob, String password) async {
+  if (blob.isEmpty || blob.length > VaultCodec.maxBytes) throw const FormatException();
+  final bytes = base64.decode(blob);
+  if (base64.encode(bytes) != blob) throw const FormatException();
+  final raw = ascii.decode(bytes);
+  if (raw.contains('[') || raw.lastIndexOf('{') != 0) throw const FormatException();
+  final env = jsonDecode(raw) as Map<String, dynamic>;
+  if (env.keys.join('|') != 'v|salt|nonce|ciphertext' || env['v'] != 2) {
+    throw const FormatException();
+  }
+  final compact = jsonEncode(env);
+  if (raw != compact && raw != compact.replaceAll(':', ': ').replaceAll(',', ', ')) {
+    throw const FormatException();
+  }
+  for (final name in ['salt', 'nonce', 'ciphertext']) {
+    final value = env[name] as String;
+    if (base64.encode(base64.decode(value)) != value) throw const FormatException();
+  }
+  final state = await VaultCodec().decrypt(blob, password);
+  final history = state['history'];
+  if (history is! List || history.any((t) => t is! Map || t['content'] is! String)) {
+    throw const FormatException();
+  }
+}
+
+Future<bool> restorePortable(LocalVaultFile target, String blob, String password,
+    Future<bool> Function() confirm) async {
+  await verifyPortable(blob, password);
+  if (await target.file.exists() && !await confirm()) return false;
+  await target.write(blob);
+  return true;
 }

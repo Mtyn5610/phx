@@ -3,6 +3,10 @@ import sys
 from getpass import getpass
 from pathlib import Path
 
+if __name__ == "__main__" and sys.argv[1:2] == ["backup"]:
+    from recovery import run
+    raise SystemExit(run(sys.argv[2:]))
+
 # The one-shot Mini client needs neither vault dependencies nor a passphrase.
 if __name__ == "__main__" and sys.argv[1:2] == ["mini"]:
     from mini_client import run

@@ -32,3 +32,5 @@ The UI is a prototype for authenticated and local-vault operations, not a full n
 [آزمایش اختیاری Mini در Android](MINI_ANDROID_FA.md)
 
 [ثبت‌نام با تأیید ایمیل](SIGNUP_FA.md)
+
+[بازیابی آفلاین خزانه](RECOVERY_FA.md)

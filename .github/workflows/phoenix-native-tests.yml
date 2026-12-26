@@ -38,6 +38,8 @@ jobs:
         run: |
           python -m pip install -r ../phoenix-core/requirements.txt
           python tool/signup_smoke.py
+      - name: Offline Python to Dart to Python vault recovery
+        run: python tool/recovery_smoke.py
 
   native-build:
     if: github.event_name != 'push'

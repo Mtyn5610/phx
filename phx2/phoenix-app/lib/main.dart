@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -136,6 +137,62 @@ class _PhoenixHomeState extends State<PhoenixHome> {
     return 'آخرین یادداشت به‌صورت محلی بازیابی شد.';
   }
 
+  Future<String> portable(bool restore) async {
+    const channel = MethodChannel('phoenix/mini');
+    const cancelled = 'لغو شد.';
+    final password = phrase.text;
+    phrase.clear();
+    try {
+      if (password.trim().isEmpty) return 'عبارت عبور خزانه را وارد کنید.';
+      final local = await vaultFile();
+      String? blob;
+      if (!restore) {
+        blob = await local.read();
+        if (blob == null) return 'خزانه‌ای وجود ندارد.';
+        await verifyPortable(blob, password);
+      }
+      if (!mounted) return cancelled;
+      if (Platform.isAndroid) {
+        final bytes = await channel.invokeMethod<Uint8List>(
+            restore ? 'restoreVault' : 'saveVault', blob == null ? null : ascii.encode(blob));
+        if (bytes == null) return cancelled;
+        if (restore) blob = ascii.decode(bytes);
+      } else {
+        var path = '';
+        final chosen = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
+          title: Text(restore ? 'مسیر فایل بکاپ' : 'مسیر فایل جدید'),
+          content: TextField(autofocus: true, onChanged: (s) => path = s,
+            textDirection: TextDirection.ltr,
+            decoration: const InputDecoration(hintText: r'C:\Backups\phoenix.enc')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('لغو')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, path), child: const Text('ادامه')),
+          ],
+        ));
+        if (chosen == null) return cancelled;
+        if (!RegExp(r'^[A-Za-z]:[\\/]').hasMatch(chosen) ||
+            chosen.substring(2).contains(':') || !chosen.endsWith('.enc')) {
+          return 'مسیر کامل محلی با پسوند .enc لازم است.';
+        }
+        final file = File(chosen);
+        if (restore) {
+          blob = await LocalVaultFile(file).read();
+        } else {
+          await file.create(exclusive: true);
+          await file.writeAsString(blob!, flush: true);
+        }
+      }
+      if (!restore) return 'نسخهٔ رمزگذاری‌شده ذخیره شد.';
+      final ok = await restorePortable(local, blob!, password, () async =>
+          mounted && await confirm('کل خزانه فعلی با این نسخه جایگزین شود؟'));
+      if (!ok) return cancelled;
+      if (mounted) note.clear();
+      return 'خزانه بازیابی شد. برای خواندن، عبارت عبور را دوباره وارد کنید.';
+    } catch (_) {
+      return 'عملیات فایل ناموفق بود. عبارت، فایل v2 و مسیر را بررسی کنید. خروجی باید فایل تازه باشد.';
+    }
+  }
+
   Future<String> uploadBackup() async {
     final blob = await (await vaultFile()).read();
     if (blob == null) return 'ابتدا خزانه محلی بسازید.';
@@ -181,7 +238,7 @@ class _PhoenixHomeState extends State<PhoenixHome> {
 
   Widget field(TextEditingController controller, String label, {bool secret = false, int lines = 1}) =>
     Padding(padding: const EdgeInsets.only(bottom: 12), child: TextField(
-      controller: controller, obscureText: secret, maxLines: lines,
+      controller: controller, enableSuggestions: false, autocorrect: false, obscureText: secret, maxLines: lines,
       enabled: !busy, decoration: InputDecoration(labelText:label),
     ));
 
@@ -244,6 +301,10 @@ class _PhoenixHomeState extends State<PhoenixHome> {
           field(phrase,'عبارت عبور مستقل خزانه',secret:true), field(note,'یادداشت محلی',lines:3),
           Wrap(spacing:8,runSpacing:8,children:[
             action('ذخیره محلی',saveNote),action('خواندن محلی',loadNote),
+            if (Platform.isWindows || Platform.isAndroid) ...[
+              action('ذخیره بکاپ آفلاین', () => portable(false)),
+              action('بازیابی از فایل', () => portable(true)),
+            ],
             action('ارسال بکاپ',uploadBackup),action('بازیابی بکاپ',restoreBackup),
           ]),
         ]),

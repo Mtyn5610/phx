@@ -14,21 +14,31 @@ class MainActivity : FlutterActivity() {
     private val ui = Handler(Looper.getMainLooper())
     private var pending: MethodChannel.Result? = null
     private var reading = false
+    private var output: ByteArray? = null
+    private var vault = false
     private val requestMini = 17401
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         MethodChannel(engine.dartExecutor.binaryMessenger, "phoenix/mini").setMethodCallHandler { call, result ->
-            if (call.method != "pick") {
+            if (call.method !in listOf("pick", "restoreVault", "saveVault")) {
                 result.notImplemented()
             } else if (pending != null || reading) {
                 result.error("busy", null, null)
             } else {
+                vault = call.method != "pick"
+                output = if (call.method == "saveVault") call.arguments as? ByteArray else null
+                if (call.method == "saveVault" && (output?.size ?: 0) !in 1..5242880) {
+                    output = null
+                    result.error("invalid", null, null)
+                    return@setMethodCallHandler
+                }
                 pending = result
                 try {
-                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    startActivityForResult(Intent(if (output == null) Intent.ACTION_OPEN_DOCUMENT else Intent.ACTION_CREATE_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "*/*"
+                        type = if (output == null) "*/*" else "application/octet-stream"
+                        if (output != null) putExtra(Intent.EXTRA_TITLE, "phoenix.enc")
                         putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                     }, requestMini)
                 } catch (_: Exception) {
@@ -46,6 +56,8 @@ class MainActivity : FlutterActivity() {
         }
         val result = pending ?: return
         if (reading) return
+        val save = output
+        output = null
         val uri = data?.data
         if (status != Activity.RESULT_OK || uri == null || uri.scheme != "content") {
             pending = null
@@ -63,8 +75,11 @@ class MainActivity : FlutterActivity() {
         reader.execute {
             // Read one extra byte to catch oversized or misleading providers.
             val bytes = try {
-                contentResolver.openInputStream(uri)?.use { stream ->
-                    val buffer = ByteArray(880133)
+                if (save != null) {
+                    contentResolver.openOutputStream(uri, "wt")!!.use { it.write(save) }
+                    byteArrayOf(1)
+                } else contentResolver.openInputStream(uri)?.use { stream ->
+                    val buffer = ByteArray(if (vault) 5242881 else 880133)
                     var offset = 0
                     while (offset < buffer.size) {
                         val n = stream.read(buffer, offset, buffer.size - offset)
@@ -72,7 +87,7 @@ class MainActivity : FlutterActivity() {
                         if (n == 0) throw java.io.IOException()
                         offset += n
                     }
-                    if (offset == 880132) buffer.copyOf(offset) else null
+                    if (if (vault) offset in 1..5242880 else offset == 880132) buffer.copyOf(offset) else null
                 }
             } catch (_: Exception) { null }
             ui.post {

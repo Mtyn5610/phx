@@ -7,6 +7,7 @@ import 'phoenix_theme.dart';
 import 'vault.dart';
 import 'time_page.dart';
 import 'guide_page.dart';
+import 'signup_page.dart';
 import 'mini_page.dart';
 
 void main() => runApp(const PhoenixApp());
@@ -78,6 +79,25 @@ class _PhoenixHomeState extends State<PhoenixHome> {
   Future<LocalVaultFile> vaultFile() async {
     final dir = await getApplicationSupportDirectory();
     return LocalVaultFile(File('${dir.path}${Platform.pathSeparator}phoenix-vault.enc'));
+  }
+
+  Future<void> verifiedSignup() async {
+    password.clear();
+    final next = await Navigator.of(context).push<PhoenixApi>(
+      MaterialPageRoute(builder: (_) => SignupPage(server: endpoint.text, email: email.text)));
+    if (next == null) return;
+    if (!mounted) {
+      next.signOut();
+      return;
+    }
+    setState(() {
+      api?.signOut();
+      api = next;
+      endpoint.text = next.base.toString();
+      email.clear();
+      claim = null;
+      status = 'ثبت‌نام و ورود موفق / Signed in';
+    });
   }
 
   Future<String> signIn(bool register) async {
@@ -208,6 +228,8 @@ class _PhoenixHomeState extends State<PhoenixHome> {
         if (Platform.isWindows || Platform.isAndroid) OutlinedButton(onPressed: () => Navigator.of(context).push(
           MaterialPageRoute<void>(builder: (_) => const MiniPage())), child: const Text('آزمایش Mini محلی')),
         section('حساب کاربری', [
+          OutlinedButton(onPressed:busy ? null : verifiedSignup,
+              child:const Text('ثبت‌نام با تأیید ایمیل / Verify email')),
           field(endpoint,'آدرس HTTPS سرور'), field(email,'ایمیل'), field(password,'رمز حساب',secret:true),
           Wrap(spacing:8,runSpacing:8,children:[
             action('ورود', () => signIn(false)), action('ثبت‌نام', () => signIn(true)),

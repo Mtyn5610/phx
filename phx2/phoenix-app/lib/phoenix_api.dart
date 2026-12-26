@@ -21,6 +21,9 @@ class PhoenixApi {
       : base = _validateEndpoint(endpoint), transport = transport ?? _http;
 
   static Uri _validateEndpoint(String endpoint) {
+    if (endpoint.trim().contains(RegExp(r'[\s\\\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]'))) {
+      throw const FormatException('Invalid server address');
+    }
     final uri = Uri.parse(endpoint.trim());
     if (!uri.hasAuthority || uri.host.isEmpty || uri.userInfo.isNotEmpty ||
         uri.hasQuery || uri.hasFragment) {
@@ -64,7 +67,38 @@ class PhoenixApi {
   }
 
   bool get signedIn => _token != null;
-  void signOut() => _token = null;
+  int _generation = 0;
+  void signOut() {
+    _generation++;
+    _token = null;
+  }
+
+  Future<void> beginSignup(String email) async {
+    signOut();
+    final result = await _call('POST', '/auth/signup/start',
+        authenticated: false, body: {'email': email}).timeout(const Duration(seconds: 20));
+    if (result.length != 1 || result['status'] != 'accepted') {
+      throw const FormatException('Unexpected signup response');
+    }
+  }
+
+  Future<void> finishSignup(String email, String code, String password) async {
+    signOut();
+    final generation = _generation;
+    if (code.length != 43 || !RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(code) ||
+        password.runes.length < 8 || password.runes.length > 128) {
+      throw const FormatException('Invalid signup fields');
+    }
+    final result = await _call('POST', '/auth/signup/finish', authenticated: false,
+        body: {'email': email, 'code': code, 'password': password}).timeout(const Duration(seconds: 20));
+    if (generation != _generation) throw StateError('Cancelled');
+    final token = result['access_token'];
+    if (result['token_type'] != 'bearer' || token is! String || token.isEmpty ||
+        token.length > 4096 || !RegExp(r'^[a-zA-Z0-9._-]+$').hasMatch(token)) {
+      throw const FormatException('Invalid signup response');
+    }
+    _token = token;
+  }
 
   Future<Map<String, dynamic>> _call(String method, String path,
       {Map<String, dynamic>? body, bool authenticated = true}) {

@@ -31,6 +31,13 @@ jobs:
       - run: flutter analyze
       - run: g++ -std=c++17 -O2 -shared -fPIC ../phoenix-model/native/bridge.cpp -o "$RUNNER_TEMP/mini.so"
       - run: PHOENIX_TEST_LIB="$RUNNER_TEMP/mini.so" flutter test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify Dart signup against disposable loopback Core
+        run: |
+          python -m pip install -r ../phoenix-core/requirements.txt
+          python tool/signup_smoke.py
 
   native-build:
     if: github.event_name != 'push'

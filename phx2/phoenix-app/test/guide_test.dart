@@ -26,7 +26,11 @@ void main() {
   });
 
   testWidgets('home to local source, ambiguity, selection and error', (tester) async {
-    await tester.runAsync(() => rootBundle.loadString('assets/guide_v1.json'));
+    final bytes = File('assets/guide_v1.json').readAsBytesSync();
+    tester.binding.defaultBinaryMessenger.setMockMessageHandler('flutter/assets', (message) async {
+      final key = utf8.decode(message!.buffer.asUint8List(message.offsetInBytes, message.lengthInBytes));
+      return key == 'assets/guide_v1.json' ? ByteData.sublistView(bytes) : null;
+    });
     await tester.pumpWidget(const PhoenixApp());
     await tester.tap(find.text('راهنمای محلی'));
     await tester.pumpAndSettle();

@@ -87,7 +87,7 @@ class _GuidePageState extends State<GuidePage> {
                 SelectableText(item[lang][1], textDirection: dir),
                 const Divider(height: 32),
                 const Text('منبع / Source'),
-                SelectableText(item['path'], textDirection: TextDirection.ltr),
+                Text(item['path'], textDirection: TextDirection.ltr),
               ],
             ]),
           ));

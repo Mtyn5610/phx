@@ -1,5 +1,7 @@
 # Phoenix native client (step 12)
 
+[نصب و چک‌لیست آلفای خصوصی Windows و Android](ALPHA_FA.md)
+
 [راهنمای محلی فارسی و انگلیسی](GUIDE_FA.md)
 
 [راهنمای محاسبه آفلاین و اجرای نسخه آزمایشی](TIME_FA.md)

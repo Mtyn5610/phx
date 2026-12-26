@@ -65,7 +65,12 @@ class _PhoenixHomeState extends State<PhoenixHome> {
     } catch (_) {
       if (mounted) setState(() => status = 'عملیات انجام نشد. تنظیمات، عبارت عبور یا اتصال را بررسی کنید.');
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() => busy = false);
+        ScaffoldMessenger.of(context)
+          ..removeCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(status)));
+      }
     }
   }
 
@@ -112,7 +117,8 @@ class _PhoenixHomeState extends State<PhoenixHome> {
   }
 
   Future<String> saveNote() async {
-    if (note.text.trim().isEmpty) throw const FormatException('Empty note');
+    if (note.text.trim().isEmpty) return 'ابتدا یادداشت محلی را وارد کنید.';
+    if (phrase.text.trim().isEmpty) return 'عبارت عبور خزانه را وارد کنید.';
     final file = await vaultFile();
     final current = await file.read();
     final state = current == null ? <String,dynamic>{'preferences': {}, 'facts': [], 'history': []}
@@ -238,7 +244,7 @@ class _PhoenixHomeState extends State<PhoenixHome> {
 
   Widget field(TextEditingController controller, String label, {bool secret = false, int lines = 1}) =>
     Padding(padding: const EdgeInsets.only(bottom: 12), child: TextField(
-      controller: controller, enableSuggestions: false, autocorrect: false, obscureText: secret, maxLines: lines,
+      controller: controller, enableIMEPersonalizedLearning: false, enableSuggestions: false, autocorrect: false, obscureText: secret, maxLines: lines,
       enabled: !busy, decoration: InputDecoration(labelText:label),
     ));
 
@@ -267,7 +273,10 @@ class _PhoenixHomeState extends State<PhoenixHome> {
       ),
     ),
     body: Center(child: ConstrainedBox(constraints:const BoxConstraints(maxWidth:720),
-      child: ListView(padding:const EdgeInsets.all(16), children:[
+      child: SingleChildScrollView(padding:const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children:[
+        const Text('شروع آفلاین • آلفای خصوصی', semanticsLabel: 'شروع آفلاین، آلفای خصوصی'),
+        const Text('محاسبه، راهنما و خزانه بدون حساب، اینترنت یا مدل کار می‌کنند.'),
         Text(status, key:const Key('status'), style:Theme.of(context).textTheme.titleMedium),
         if (busy) const LinearProgressIndicator(),
         Padding(
@@ -282,22 +291,8 @@ class _PhoenixHomeState extends State<PhoenixHome> {
         ),
         OutlinedButton.icon(icon: const Icon(Icons.help_outline), label: const Text('راهنمای محلی'),
           onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const GuidePage()))),
-        if (Platform.isWindows || Platform.isAndroid) OutlinedButton(onPressed: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const MiniPage())), child: const Text('آزمایش Mini محلی')),
-        section('حساب کاربری', [
-          OutlinedButton(onPressed:busy ? null : verifiedSignup,
-              child:const Text('ثبت‌نام با تأیید ایمیل / Verify email')),
-          field(endpoint,'آدرس HTTPS سرور'), field(email,'ایمیل'), field(password,'رمز حساب',secret:true),
-          Wrap(spacing:8,runSpacing:8,children:[
-            action('ورود', () => signIn(false)), action('ثبت‌نام', () => signIn(true)),
-            action('وضعیت اشتراک', () async {
-              final a = await connected.account();
-              return a['is_subscribed'] == true ? 'اشتراک فعال است.' : 'اشتراک فعال نیست.';
-            }),
-            action('خروج', () async {api?.signOut();api=null;claim=null;return 'خروج انجام شد.';}),
-          ]),
-        ]),
         section('خزانه شخصی رمزنگاری‌شده', [
+          const Text('عبارت عبور را جدا نگه دارید. بدون آن بازیابی ممکن نیست.'),
           field(phrase,'عبارت عبور مستقل خزانه',secret:true), field(note,'یادداشت محلی',lines:3),
           Wrap(spacing:8,runSpacing:8,children:[
             action('ذخیره محلی',saveNote),action('خواندن محلی',loadNote),
@@ -305,23 +300,46 @@ class _PhoenixHomeState extends State<PhoenixHome> {
               action('ذخیره بکاپ آفلاین', () => portable(false)),
               action('بازیابی از فایل', () => portable(true)),
             ],
-            action('ارسال بکاپ',uploadBackup),action('بازیابی بکاپ',restoreBackup),
           ]),
         ]),
-        section('تأیید پرداخت توکن', [
-          field(tx,'هش تراکنش موجود'),
-          DropdownButton<String>(value:plan, onChanged:busy ? null : (v) => setState(() {plan=v!;claim=null;}),
-            items:const [DropdownMenuItem(value:'monthly',child:Text('ماهانه')),DropdownMenuItem(value:'yearly',child:Text('سالانه'))]),
-          action('دریافت پیام امضا',requestClaim),
-          if (claim != null) ...[
-            SelectableText(claim!), TextButton(onPressed:busy?null:() => Clipboard.setData(ClipboardData(text:claim!)),child:const Text('کپی پیام')),
-            field(signature,'امضای کیف پول (بدون کلید خصوصی)'),action('تأیید ادعای پرداخت',verifyClaim),
+        if (Platform.isWindows || Platform.isAndroid) ...[
+          const Text('مدل عصبی آزمایشی است و پاسخ قابل اعتماد نیست. بستهٔ شخصی لازم است و وزنی همراه برنامه نیست.'),
+          OutlinedButton(onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const MiniPage())), child: const Text('آزمایش Mini محلی')),
+        ],
+        ExpansionTile(
+          title: const Text('حساب کاربری'),
+          subtitle: const Text('اختیاری و آنلاین • ورود، بکاپ سرور و اشتراک'),
+          children: [
+            const Text('باز کردن این بخش چیزی ارسال نمی‌کند. درخواست‌های آنلاین به سرور انتخابی شما می‌روند.'),
+            section('اتصال به سرور مورد اعتماد', [
+              OutlinedButton(onPressed:busy ? null : verifiedSignup,
+                  child:const Text('ثبت‌نام با تأیید ایمیل / Verify email')),
+              field(endpoint,'آدرس HTTPS سرور'), field(email,'ایمیل'), field(password,'رمز حساب',secret:true),
+              Wrap(spacing:8,runSpacing:8,children:[
+                action('ورود', () => signIn(false)), action('ثبت‌نام قدیمی بدون تأیید ایمیل', () => signIn(true)),
+                action('وضعیت اشتراک', () async {
+                  final a = await connected.account();
+                  return a['is_subscribed'] == true ? 'اشتراک فعال است.' : 'اشتراک فعال نیست.';
+                }),
+                action('ارسال بکاپ به سرور',uploadBackup),
+                action('بازیابی از سرور',restoreBackup),
+                action('خروج', () async {api?.signOut();api=null;claim=null;return 'خروج انجام شد.';}),
+              ]),
+            ]),
+            section('تأیید پرداخت توکن', [
+              field(tx,'هش تراکنش موجود'),
+              DropdownButton<String>(value:plan, onChanged:busy ? null : (v) => setState(() {plan=v!;claim=null;}),
+                items:const [DropdownMenuItem(value:'monthly',child:Text('ماهانه')),DropdownMenuItem(value:'yearly',child:Text('سالانه'))]),
+              action('دریافت پیام امضا',requestClaim),
+              if (claim != null) ...[
+                SelectableText(claim!), TextButton(onPressed:busy?null:() => Clipboard.setData(ClipboardData(text:claim!)),child:const Text('کپی پیام')),
+                field(signature,'امضای کیف پول (بدون کلید خصوصی)'),action('تأیید ادعای پرداخت',verifyClaim),
+              ],
+              const Text('این برنامه تراکنش نمی‌سازد و کلید خصوصی دریافت نمی‌کند.'),
+            ]),
           ],
-          const Text('این برنامه تراکنش نمی‌سازد و کلید خصوصی دریافت نمی‌کند.'),
-        ]),
-        section('صدا و تولید رسانه', [
-          const Text('اتصال ارائه‌دهنده، مجوز میکروفون و تست دستگاه در نسخه توسعه باقی مانده است.'),
-        ]),
-      ]))),
+        ),
+      ])))),
   );
 }

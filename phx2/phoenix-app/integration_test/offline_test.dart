@@ -45,6 +45,18 @@ void main() {
     expect(find.text('phx2/phoenix-app/TIME_FA.md'), findsOneWidget);
     debugPrint('OFFLINE_GUIDE OK');
     await back();
+    expect(find.text('ورود'), findsNothing);
+    expect(find.text('بازیابی از فایل'), findsOneWidget);
+    await tap(find.text('ذخیره محلی'));
+    expect(find.text('ابتدا یادداشت محلی را وارد کنید.'), findsWidgets);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tap(find.text('حساب کاربری'));
+    await tap(find.text('ثبت‌نام با تأیید ایمیل / Verify email'));
+    await tap(find.text('لغو'));
+    await tap(find.text('حساب کاربری'));
+    expect(find.text('ورود'), findsNothing);
+    debugPrint('OFFLINE_VAULT_GUARD ACCOUNT_CANCEL OK');
     await tap(find.text('آزمایش Mini محلی'));
     expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
     await tester.enterText(find.byType(TextField).first, '0' * 64);

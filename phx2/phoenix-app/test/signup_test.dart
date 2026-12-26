@@ -22,6 +22,10 @@ void main() {
 
   testWidgets('open and cancel from home without a request', (tester) async {
     await tester.pumpWidget(const PhoenixApp());
+    final account = find.text('حساب کاربری');
+    await tester.ensureVisible(account);
+    await tester.tap(account);
+    await tester.pumpAndSettle();
     final target = find.text('ثبت‌نام با تأیید ایمیل / Verify email');
     await tester.ensureVisible(target);
     await tester.tap(target);

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 typedef _Native = Int32 Function(Pointer<Uint8>, Int32, Pointer<Int32>, Int32, Pointer<Int32>, Int32);
 typedef _Call = int Function(Pointer<Uint8>, int, Pointer<Int32>, int, Pointer<Int32>, int);
@@ -89,13 +90,31 @@ String _local(String pin, String question, bool fa) {
 Future<String> _worker(String pin,String question,bool fa) =>
     Isolate.run(() => _local(pin,question,fa));
 
+Future<String> _android(String pin, String question, bool fa) async {
+  if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(pin)) return rejected;
+  const channel = MethodChannel('phoenix/mini');
+  final data = await channel.invokeMethod<Uint8List>('pick');
+  if (data == null) return 'انتخاب فایل لغو شد.';
+  if (data.length != 880132) return rejected;
+  return Isolate.run(() {
+    final lib = DynamicLibrary.open('libphoenix_mini.so');
+    try {
+      return inferMini(data, pin, question, fa, lib);
+    } finally {
+      lib.close();
+    }
+  });
+}
+
 class MiniPage extends StatefulWidget {
-  const MiniPage({super.key});
+  const MiniPage({super.key, this.android});
+  final bool? android;
   @override
   State<MiniPage> createState() => _MiniPageState();
 }
 
 class _MiniPageState extends State<MiniPage> {
+  bool get android => widget.android ?? Platform.isAndroid;
   bool busy=false, consent=false, fa=true;
   String pin='', question='', result='';
   Future<void> run() async {
@@ -103,7 +122,15 @@ class _MiniPageState extends State<MiniPage> {
     setState(() {busy=true; result='';});
     String reply;
     try {
-      reply = await _worker(pin.trim(),question,fa);
+      reply = android ? await _android(pin.trim(),question,fa)
+                      : await _worker(pin.trim(),question,fa);
+    } on PlatformException catch (error) {
+      reply = switch (error.code) {
+        'timeout' => 'مهلت خواندن بسته تمام شد.',
+        'busy' => 'خواندن بسته قبلی هنوز پایان نیافته است.',
+        'invalid' => rejected,
+        _ => 'انتخاب فایل ممکن نشد.',
+      };
     } catch (_) {
       reply='خواندن فایل یا اجرای کتابخانهٔ محلی ممکن نشد.';
     }
@@ -116,12 +143,15 @@ class _MiniPageState extends State<MiniPage> {
     child: Scaffold(appBar: AppBar(title: const Text('Mini INT8')), body: ListView(
       padding: const EdgeInsets.all(20), children: [
         const Text('مدل عصبی آزمایشی، پاسخ قابل اعتماد نیست'),
-        const Text(r'%LOCALAPPDATA%\Phoenix\mini.pmb', textDirection: TextDirection.ltr),
+        if (android)
+          const Text('پس از تأیید، فایل شخصی mini.pmb را از حافظهٔ محلی انتخاب کنید.')
+        else
+          const Text(r'%LOCALAPPDATA%\Phoenix\mini.pmb', textDirection: TextDirection.ltr),
         TextField(enabled: !busy, maxLength:64, textDirection:TextDirection.ltr,
           decoration:const InputDecoration(labelText:'SHA-256 بستهٔ خودتان'),onChanged:(v)=>pin=v),
         SwitchListTile(title:const Text('پرسش فارسی / English when off'),value:fa,
           onChanged:busy?null:(v)=>setState(()=>fa=v)),
-        TextField(enabled: !busy, maxLength:96, decoration:const InputDecoration(labelText:'پرسش محلی'),
+        TextField(enableSuggestions:false, autocorrect:false, enabled: !busy, maxLength:96, decoration:const InputDecoration(labelText:'پرسش محلی'),
           onChanged:(v)=>question=v),
         CheckboxListTile(title:const Text('این مدل را خودم آموزش داده‌ام و اجرای محلی را می‌پذیرم'),
           value:consent,onChanged:busy?null:(v)=>setState(()=>consent=v==true)),

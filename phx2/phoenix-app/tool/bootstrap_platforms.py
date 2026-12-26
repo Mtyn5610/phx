@@ -24,6 +24,29 @@ with tempfile.TemporaryDirectory() as tmp:
         data = data.replace("<application", '<uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
         manifest.write_text(data, encoding="utf-8")
 
+    # Generated Flutter 3.29.3 Android host. Refuse to overwrite custom activities.
+    app = root / "android/app"
+    activity = app / "src/main/kotlin/org/phoenixapp/phoenix_app/MainActivity.kt"
+    template = (root / "tool/ndk/MainActivity.kt").read_text(encoding="utf-8")
+    existing = activity.read_text(encoding="utf-8")
+    if existing != template and existing != (project / "android/app" / activity.relative_to(app)).read_text(encoding="utf-8"):
+        raise SystemExit("Unexpected Android host; review MainActivity.kt")
+    activity.write_text(template, encoding="utf-8")
+    gradle = app / "build.gradle.kts"
+    if not gradle.exists():
+        gradle = app / "build.gradle"
+    if "tool/ndk/CMakeLists.txt" not in gradle.read_text(encoding="utf-8"):
+        with gradle.open("a", encoding="utf-8") as out:
+            out.write("""
+    android {
+        externalNativeBuild {
+            cmake {
+                path = file("../../tool/ndk/CMakeLists.txt")
+            }
+        }
+    }
+    """)
+
 cmake = root / "windows/CMakeLists.txt"
 if "add_library(phoenix_mini " not in cmake.read_text(encoding="utf-8"):
     with cmake.open("a", encoding="utf-8") as out:

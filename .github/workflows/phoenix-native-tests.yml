@@ -74,6 +74,13 @@ jobs:
       - run: python tool/bootstrap_platforms.py
       - run: flutter pub get
       - run: ${{ matrix.build }}
+      - name: Verify Android Mini ABI and exports
+        if: matrix.target == 'android'
+        run: |
+          python tool/check_apk.py
+          compiler=$(find "$ANDROID_HOME/ndk" -name x86_64-linux-android24-clang++ | sort -V | tail -1)
+          "$compiler" -std=c++17 -O2 -static tool/ndk/smoke.cpp ../phoenix-model/native/bridge.cpp -o "$RUNNER_TEMP/mini-probe"
+          timeout 10 "$RUNNER_TEMP/mini-probe"
       - name: Exercise packaged Windows DLL
         if: matrix.target == 'windows'
         run: |

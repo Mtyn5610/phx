@@ -28,3 +28,5 @@ wallet SDK integration, localized UI beyond Persian, accessibility/device testin
 The UI is a prototype for authenticated and local-vault operations, not a full native AI assistant.
 
 [آزمایش اختیاری Mini در Windows](MINI_WINDOWS_FA.md)
+
+[آزمایش اختیاری Mini در Android](MINI_ANDROID_FA.md)

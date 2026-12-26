@@ -205,7 +205,7 @@ class _PhoenixHomeState extends State<PhoenixHome> {
         ),
         OutlinedButton.icon(icon: const Icon(Icons.help_outline), label: const Text('راهنمای محلی'),
           onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const GuidePage()))),
-        if (Platform.isWindows) OutlinedButton(onPressed: () => Navigator.of(context).push(
+        if (Platform.isWindows || Platform.isAndroid) OutlinedButton(onPressed: () => Navigator.of(context).push(
           MaterialPageRoute<void>(builder: (_) => const MiniPage())), child: const Text('آزمایش Mini محلی')),
         section('حساب کاربری', [
           field(endpoint,'آدرس HTTPS سرور'), field(email,'ایمیل'), field(password,'رمز حساب',secret:true),

@@ -1,7 +1,6 @@
 import 'mini_fixture.dart';
 import 'dart:ffi';
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';

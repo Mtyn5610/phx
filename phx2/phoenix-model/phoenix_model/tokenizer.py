@@ -78,7 +78,7 @@ class ByteBPETokenizer(ByteTokenizer):
         self.VOCAB_SIZE = ByteTokenizer.VOCAB_SIZE + len(self.merges)
 
     @classmethod
-    def train(cls, text: str, *, target_vocab_size: int = 512):
+    def train(cls, text: str, *, target_vocab_size: int = 512, digit_policy="default"):
         if (type(target_vocab_size) is not int
                 or not ByteTokenizer.VOCAB_SIZE <= target_vocab_size <= ByteTokenizer.VOCAB_SIZE + cls.MAX_MERGES):
             raise ValueError("Unsupported research vocabulary size")
@@ -88,10 +88,27 @@ class ByteBPETokenizer(ByteTokenizer):
         words = Counter(tuple(piece.encode("utf-8")) for piece in _pieces(prefix))
         merges: list[tuple[int, int]] = []
         expansions = {i: 1 for i in range(256)}
-        for token in range(ByteTokenizer.VOCAB_SIZE, target_vocab_size):
+        if digit_policy not in ("default", "digits-v1"):
+            raise ValueError("Unknown digit policy")
+        protected = set()
+        if digit_policy == "digits-v1":
+            # Ordinary BPE pairs keep legacy encoders and serialized tables usable.
+            protected.update(b"0123456789")
+            for digit in "۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩":
+                token = ByteTokenizer.VOCAB_SIZE + len(merges)
+                if token >= target_vocab_size:
+                    raise ValueError("Insufficient vocabulary for digit pairs")
+                pair = tuple(digit.encode())
+                merges.append(pair)
+                protected.add(token)
+                expansions[token] = 2
+                words = Counter({_merge(word, pair, token): n for word, n in words.items()})
+        for token in range(ByteTokenizer.VOCAB_SIZE + len(merges), target_vocab_size):
             pairs = Counter()
             for word, frequency in words.items():
                 for pair in zip(word, word[1:]):
+                    if pair[0] in protected or pair[1] in protected:
+                        continue
                     if expansions[pair[0]] + expansions[pair[1]] <= 1024:
                         pairs[pair] += frequency
             if not pairs:

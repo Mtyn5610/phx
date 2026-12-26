@@ -100,7 +100,7 @@ def example_loss(logits, targets):
 
 
 def fit(data, output, steps, resume=None, every=0, patience=0, *, cap_duration=False,
-        seed=42, objective="token"):
+        seed=42, objective="token", digit_policy="default"):
     """Steps are additional steps; optional patience counts validation checks."""
     if (not 1 <= steps <= 100000 or every < 0 or patience < 0
             or (patience and not every) or output.exists() or not output.parent.is_dir()):
@@ -114,6 +114,8 @@ def fit(data, output, steps, resume=None, every=0, patience=0, *, cap_duration=F
     val = read_rows(data, "val")
     spec = dict(version=VERSION, dataset=digest(data/"manifest.json"), batch_size=BATCH,
                 lr=LR, seed=seed, objective=objective, torch_version=str(torch.__version__))
+    if digit_policy != "default":
+        spec["digit_policy"] = digit_policy
     if cap_duration:
         spec["sampling"] = "one-duration-per-six-v1"
         duration = [i for i, r in enumerate(train) if r["family"] == "duration-train"]
@@ -136,7 +138,7 @@ def fit(data, output, steps, resume=None, every=0, patience=0, *, cap_duration=F
         start = metrics["steps"]
     else:
         text = "\n".join(prompt(r) + r["turns"][-1] for r in train)
-        tok = ByteBPETokenizer.train(text, target_vocab_size=512)
+        tok = ByteBPETokenizer.train(text, target_vocab_size=512, digit_policy=digit_policy)
         model = PhoenixTransformer(replace(ModelConfig.mini(), vocab_size=tok.VOCAB_SIZE))
     optimizer = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=0.01)
     if resume:
@@ -195,6 +197,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--digit-policy", choices=("default", "digits-v1"), default="default")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--objective", choices=("token", "example"), default="token")
     parser.add_argument("--resume", type=Path)
@@ -205,4 +208,4 @@ if __name__ == "__main__":
     parser.add_argument("--confirm-authorized-data", action="store_true", required=True)
     args = parser.parse_args()
     print(json.dumps(fit(args.data, args.output, args.steps, args.resume, args.every, args.patience,
-                         seed=args.seed, objective=args.objective)))
+                         seed=args.seed, objective=args.objective, digit_policy=args.digit_policy)))

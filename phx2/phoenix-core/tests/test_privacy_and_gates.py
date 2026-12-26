@@ -13,7 +13,7 @@ from app.routes import media_routes
 from app.schemas import MediaGenerateRequest
 
 
-def test_validation_error_does_not_echo_private_input():
+def test_validation_error_does_not_echo_private_input(peer_database):
     client = TestClient(app)
     marker = "private-test-marker"
     response = client.post("/auth/register", json={"email": "not-an-email", "password":marker*20},

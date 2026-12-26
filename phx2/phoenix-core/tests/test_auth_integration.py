@@ -9,10 +9,11 @@ from app.main import app
 from app.models import User
 
 
-def test_registration_login_and_account_isolation(isolated_database):
+def test_registration_login_and_account_isolation(isolated_database, monkeypatch):
     async def scenario():
         async with isolated_database() as engine:
             sessions = async_sessionmaker(engine, expire_on_commit=False)
+            monkeypatch.setattr("app.auth_limits.AsyncSessionLocal", sessions)
 
             async def override_db():
                 async with sessions() as db:

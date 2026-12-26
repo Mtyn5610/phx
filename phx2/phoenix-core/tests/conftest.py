@@ -65,3 +65,15 @@ def isolated_database(request, tmp_path):
                 await admin.dispose()
 
     return open_database
+
+
+@pytest.fixture
+def peer_database(tmp_path, monkeypatch):
+    import asyncio
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+    from sqlalchemy.pool import NullPool
+    from app.migrate import migrate
+
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'peer.db'}", poolclass=NullPool)
+    asyncio.run(migrate(engine, upgrade=True))
+    monkeypatch.setattr("app.auth_limits.AsyncSessionLocal", async_sessionmaker(engine))

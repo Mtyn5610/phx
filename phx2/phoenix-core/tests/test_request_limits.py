@@ -14,7 +14,7 @@ from app.request_limits import (
 from app.routes.vault_routes import validate_encrypted_backup
 
 
-def test_oversized_requests_rejected_before_json_parsing():
+def test_oversized_requests_rejected_before_json_parsing(peer_database):
     async def scenario():
         async def chunks():
             # ASGITransport sends a chunked body, without Content-Length.

@@ -39,7 +39,12 @@ quota = sa.Table("user_quotas", schema,
     C("updated_at", timestamp, nullable=False))
 revision = sa.Table("phoenix_schema", schema, C("version", sa.Integer, primary_key=True,
                                                    autoincrement=False))
-VERSION = 1
+v1_names = set(schema.tables)
+attempts = sa.Table("auth_attempts", schema,
+    C("bucket", sa.String(64), primary_key=True),
+    C("hits", sa.Integer, nullable=False),
+    C("expires", sa.BigInteger, nullable=False, index=True))
+VERSION = 2
 
 
 class SchemaError(RuntimeError):
@@ -90,12 +95,16 @@ def inspect_state(conn):
     require(not inspector.get_view_names(schema=namespace))
     if not names:
         return "empty"
-    require(names in ({t.name for t in legacy}, {t.name for t in (*legacy, quota)}, set(schema.tables)))
+    require(names in ({t.name for t in legacy}, {t.name for t in (*legacy, quota)}, v1_names, set(schema.tables)))
     for table in schema.tables.values():
         if table.name in names:
             verify_table(conn, inspector, table, namespace)
     if revision.name in names:
-        require(conn.execute(sa.select(revision.c.version)).scalars().all() == [VERSION])
+        versions = conn.execute(sa.select(revision.c.version)).scalars().all()
+        if names == v1_names:
+            require(versions == [1])
+            return "v1"
+        require(versions == [VERSION])
         return "current"
     return "unversioned" if quota.name in names else "legacy"
 
@@ -115,12 +124,16 @@ def apply(conn, upgrade):
             orphan = table.outerjoin(users, table.c.user_id == users.c.id)
             require(conn.execute(sa.select(table.c.user_id).select_from(orphan)
                                  .where(users.c.id.is_(None)).limit(1)).first() is None)
-    if state in ("current", "unversioned"):
+    if state in ("current", "v1", "unversioned"):
         invalid = sa.or_(quota.c.agent_requests_used < 0, quota.c.media_requests_used < 0)
         require(conn.execute(sa.select(quota.c.user_id).where(invalid).limit(1)).first() is None)
     if state in ("empty", "legacy"):
         quota.create(conn)
     if state != "current":
+        attempts.create(conn)
+    if state == "v1":
+        conn.execute(revision.update().values(version=VERSION))
+    elif state != "current":
         revision.create(conn)
         conn.execute(revision.insert().values(version=VERSION))
     require(inspect_state(conn) == "current")

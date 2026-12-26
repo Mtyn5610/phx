@@ -93,3 +93,22 @@ def test_startup_check_only(isolated_database):
                 async with lifespan(app):
                     pass
     asyncio.run(run())
+
+
+def test_v1_upgrade(isolated_database):
+    async def run():
+        async with isolated_database(empty=True) as engine:
+            async with engine.begin() as conn:
+                for table in (*m.legacy, m.quota, m.revision):
+                    await conn.run_sync(table.create)
+                await conn.execute(m.revision.insert().values(version=1))
+                await conn.execute(User.__table__.insert().values(email="sample@example.org", hashed_password="fake"))
+                await conn.execute(UserQuota.__table__.insert().values(user_id=1, agent_requests_used=4))
+            await rejected(engine, False)
+            assert await m.migrate(engine, upgrade=True) == "v1"
+            assert await m.migrate(engine, upgrade=True) == "current"
+            async with engine.begin() as conn:
+                assert await conn.scalar(sa.select(m.quota.c.agent_requests_used)) == 4
+                assert await conn.scalar(sa.select(m.users.c.email)) == "sample@example.org"
+                assert await conn.scalar(sa.select(m.revision.c.version)) == 2
+    asyncio.run(run())

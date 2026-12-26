@@ -31,7 +31,7 @@ def isolated_database(request, tmp_path):
         from app.migrate import migrate
 
         if backend == "sqlite":
-            engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'isolated.db'}")
+            engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / (uuid4().hex + '.db')}")
             try:
                 if not empty:
                     await migrate(engine, upgrade=True)

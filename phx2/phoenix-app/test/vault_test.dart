@@ -16,6 +16,20 @@ void main() {
     expect((await codec.fingerprint(encrypted)).length, 64);
   }, timeout: const Timeout(Duration(minutes: 2)));
 
+  test('failed rename preserves destination and cleans staging', () async {
+    final dir = await Directory.systemTemp.createTemp('phoenix-rename-');
+    try {
+      final occupied = await Directory('${dir.path}/occupied').create();
+      final marker = await File('${occupied.path}/marker').writeAsString('existing');
+      final target = LocalVaultFile(File(occupied.path));
+      await expectLater(target.write('synthetic-envelope'), throwsA(isA<FileSystemException>()));
+      expect(await marker.readAsString(), 'existing');
+      expect(dir.listSync().length, 1);
+    } finally {
+      await dir.delete(recursive: true);
+    }
+  });
+
   test('local file contains only supplied encrypted envelope', () async {
     final dir = await Directory.systemTemp.createTemp('phoenix-test-');
     try {

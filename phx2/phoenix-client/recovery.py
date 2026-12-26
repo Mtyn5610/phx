@@ -36,6 +36,14 @@ def transfer(source, dest, password, confirm):
     if not isinstance(state.get("history"), list) or not all(
             isinstance(turn, dict) and isinstance(turn.get("content"), str) for turn in state["history"]):
         raise ValueError
+    # Optional for early clients, but must be usable by PhoenixLocalMemory if present.
+    facts = state.get("facts", [])
+    if (not isinstance(state.get("preferences", {}), dict)
+            or not isinstance(facts, list)
+            or not all(isinstance(item, dict)
+                       and isinstance(item.get("category"), str)
+                       and isinstance(item.get("content"), str) for item in facts)):
+        raise ValueError
     exists = dest.exists()
     if exists and (source.samefile(dest) or not dest.is_file() or confirm is None):
         raise ValueError

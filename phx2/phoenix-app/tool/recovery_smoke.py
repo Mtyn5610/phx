@@ -37,7 +37,10 @@ def cli(action, vault, backup, key=password, expected=0, confirm=None):
             if not chunk:
                 break
             transcript += chunk
+        if confirm is None and b"RESTORE: " in transcript:
+            os.write(fd, b"no\n")
         assert os.waitpid(pid, 0)[1] == expected << 8
+        assert confirm is not None or b"RESTORE: " not in transcript
         assert key.encode() not in transcript and "نمونه".encode() not in transcript
     finally:
         os.close(fd)
@@ -49,6 +52,13 @@ with TemporaryDirectory() as tmp:
     LocalPrivacyVault(password, vault).save_local_state(state)
     cli("export", vault, backup)
     cli("export", vault, backup, expected=2)
+    for name, changes in [("preferences", {"preferences": []}), ("facts", {"facts": [3]})]:
+        malformed = root / name
+        LocalPrivacyVault(password, malformed).save_local_state({**state, **changes})
+        original = vault.read_bytes()
+        cli("restore", vault, malformed, expected=2)
+        assert vault.read_bytes() == original
+    print("Rejected authenticated invalid metadata before confirmation")
     if "--python-only" not in sys.argv:
         subprocess.run(["dart", "tool/recovery_smoke.dart", tmp], check=True, timeout=240)
         backup = root / "fresh.enc"

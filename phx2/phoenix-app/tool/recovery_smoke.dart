@@ -10,6 +10,19 @@ Future<void> main(List<String> args) async {
   if (!await restorePortable(target, source, password, deny)) throw StateError('fresh');
   final state = await codec.decrypt((await target.read())!, password);
   if (state['history'][0]['content'] != 'نمونه') throw StateError('history');
+  for (final name in ['preferences', 'facts']) {
+    final malformed = await LocalVaultFile(File('${args.first}/$name')).read();
+    var prompted = false;
+    try {
+      await restorePortable(target, malformed!, password, () async {
+        prompted = true;
+        return true;
+      });
+      throw StateError('invalid metadata accepted');
+    } on FormatException {
+      if (prompted || await target.read() != source) throw StateError('unsafe restore');
+    }
+  }
   final other = await codec.encrypt(state, password);
   if (await restorePortable(target, other, password, deny)) throw StateError('cancel');
   for (final pair in [(other, 'wrong'), ('${other}!', password)]) {

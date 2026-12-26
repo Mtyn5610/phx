@@ -73,12 +73,17 @@ class LocalVaultFile {
       throw const FormatException('Invalid encrypted vault');
     }
     await file.parent.create(recursive: true);
-    final tmp = File('${file.path}.${DateTime.now().microsecondsSinceEpoch}.tmp');
+    final staging = await file.parent.createTemp('.phoenix-vault-');
+    final tmp = File('${staging.path}/vault.enc');
     try {
       await tmp.writeAsString(encrypted, flush: true);
       await tmp.rename(file.path);
     } finally {
-      if (await tmp.exists()) await tmp.delete();
+      try {
+        await staging.delete(recursive: true);
+      } on FileSystemException {
+        // A cleanup failure cannot undo a committed rename. Only ciphertext was staged.
+      }
     }
   }
 }
@@ -102,7 +107,16 @@ Future<void> verifyPortable(String blob, String password) async {
     final value = env[name] as String;
     if (base64.encode(base64.decode(value)) != value) throw const FormatException();
   }
-  final state = await VaultCodec().decrypt(blob, password);
+  validateRecoveryState(await VaultCodec().decrypt(blob, password));
+}
+
+void validateRecoveryState(Map<String, dynamic> state) {
+  final facts = state.containsKey('facts') ? state['facts'] : const [];
+  if ((state.containsKey('preferences') && state['preferences'] is! Map) ||
+      facts is! List || facts.any((item) => item is! Map ||
+          item['category'] is! String || item['content'] is! String)) {
+    throw const FormatException('Invalid vault metadata');
+  }
   final history = state['history'];
   if (history is! List || history.any((t) => t is! Map || t['content'] is! String)) {
     throw const FormatException();

@@ -223,9 +223,10 @@ class _PhoenixHomeState extends State<PhoenixHome> {
     if (blob is! String || await codec.fingerprint(blob) != remote['state_hash']) {
       throw const FormatException('Backup hash mismatch');
     }
-    await codec.decrypt(blob, phrase.text);
+    validateRecoveryState(await codec.decrypt(blob, phrase.text));
     if (!mounted || !await confirm('بکاپ تأییدشده جایگزین نسخهٔ محلی می‌شود.')) return 'لغو شد.';
     await (await vaultFile()).write(blob);
+    if (mounted) note.clear();
     return 'بکاپ روی دستگاه بازیابی شد.';
   }
 

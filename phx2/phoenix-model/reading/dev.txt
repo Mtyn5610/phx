@@ -1,0 +1,28 @@
+fa|fact|جشن بادبادک|نشان برنده چه بود؟|در جشن بادبادک، روبان به داور رسید و سنجاق به برنده.|سنجاق|در جشن بادبادک، سنجاق را به داور دادند و روبان را به برنده.|روبان
+fa|fact|سنگ‌نگاره|روی سنگ کدام جانور دیده شد؟|طرح ماهی روی چرم بود؛ نقش سنگ، آهو بود.|آهو|آهو را روی چرم کشیده بودند و ماهی را روی سنگ.|ماهی
+en|fact|puppet parade|What sign did the drummer carry in the parade?|The drummer held a comet sign. The fox sign belonged to the stilt walker.|comet;a comet;comet sign|The drummer traded the comet sign for the stilt walker's fox sign before setting off. At the parade the drummer held the new sign.|fox;a fox;fox sign
+en|fact|cave survey|Which chamber had crystals?|Beyond the narrow entrance, crystals lined the western chamber. The eastern one was bare.|western;west;western chamber|The western chamber was bare. Crystals lined the eastern chamber beyond it.|eastern;east;eastern chamber
+fa|pronoun|قنات|«آن را» به چه اشاره دارد؟|مقنی طناب را از ته چاه کشید و آن را دور بازویش پیچید.|طناب|مقنی زنجیر را از ته چاه کشید و آن را دور بازویش پیچید.|زنجیر
+fa|pronoun|ردپای دایناسور|منظور از «او» کیست؟|تنها انسان کنار ردپا، بهزاد بود. او دستکش پوشید.|بهزاد|بهزاد رفت و تنها انسان کنار ردپا، درنا بود. او دستکش پوشید.|درنا
+en|pronoun|fencing|Who does she refer to?|Only two fencers stayed. Eve was the sole woman. She won.|Eve|Only two fencers stayed. May was the sole woman. She won.|May
+en|pronoun|dog rescue|What does it refer to?|The puppy grabbed a scarf and tore it in half.|scarf;the scarf|The puppy grabbed a leaflet and tore it in half.|leaflet;the leaflet
+fa|order|نوروزخوانی|کدام کار زودتر بود؟|پیش از خواندن شعر، در زدند.|در زدن;در زدند|بعد از خواندن شعر، در زدند.|خواندن شعر;شعر خواندن
+fa|order|طناب‌کشی|پس از سوت چه شد؟|مراحل به ترتیب کشیدن، سوت، استراحت بود.|استراحت|این بار ترتیب مراحل استراحت، سوت، کشیدن بود.|کشیدن
+en|order|kite surfing|What came first?|The jump happened after the turn.|turn;the turn|The jump happened before the turn.|jump;the jump
+en|order|magic act|What followed the flash immediately?|First a bow, then a flash, then smoke.|smoke|First smoke, then a flash, then a bow.|bow;a bow
+fa|negation|غواصی آزاد|آیا غواص وارد آب شد؟|غواص تا لب آب رفت اما وارد آب نشد.|خیر;نه|غواص تا لب آب رفت و وارد آب شد.|بله;آری
+fa|negation|نقالی|چه کسی اجرا نکرد؟|سام اجرا کرد، ولی هومن روی صحنه نرفت و اجرا نکرد.|هومن|سام اجرا نکرد، ولی هومن اجرا کرد.|سام
+en|negation|curling|Did the stone cross the line?|Despite the sweepers, the stone did not cross the line.|no|Despite the rough ice, the stone did cross the line.|yes
+en|negation|honey tasting|Which flavour was absent?|Clover was served, but mint was not.|mint|Mint was served, but clover was not.|clover
+fa|unknown|پرچم جزیره|رنگ پرچم چه بود؟|پرچم جزیره را از برج پایین آوردند. رنگش را کسی ثبت نکرد.|?|پرچم بنفش جزیره را از برج پایین آوردند.|بنفش
+fa|unknown|سکه یادبود|چه کسی سکه را ساخت؟|روی سکه نام سازنده، شهاب، حک شده بود.|شهاب|روی سکه فقط نام خریدار، شهاب، حک شده بود.|?
+en|unknown|meteor hunt|Who found the fragment?|Nico weighed the fragment. The finder stayed anonymous.|?|Nico found the fragment and weighed it.|Nico
+en|unknown|mask ball|What was the mask made of?|The silver mask was made of wax.|wax|The mask was silver in colour. No material was listed.|?
+fa|update|کوچ عشایر|مقصد نهایی کجاست؟|اول دشت را انتخاب کردند ولی مقصد را به دره تغییر دادند.|دره|اول دره را انتخاب کردند ولی مقصد را به دشت تغییر دادند.|دشت
+fa|update|شاهنامه‌خوانی|نام درست گروه چیست؟|نام گروه باران است. اصلاحیه: باران اشتباه است؛ نام درست تندر است.|تندر|نام گروه باران است. اصلاحیه: تندر اشتباه است؛ نام درست باران است.|باران
+en|update|robot race|Which lane is official now?|A correction moves the robot from amber to violet.|violet|A correction moves the robot from violet to amber.|amber
+en|update|snow shelter|Which tool is now requested?|Ignore the earlier request for a saw. Bring a shovel instead.|shovel;a shovel|Ignore the earlier request for a shovel. Bring a saw instead.|saw;a saw
+fa|math|جشن لاله|چند پیاز گل باقی ماند؟|نه پیاز گل داشتیم و سه تا کاشتیم.|۶;شش|نه پیاز گل داشتیم و چهار تا کاشتیم.|۵;پنج
+fa|math|تمرین شیرجه|مجموع زمان تمرین چقدر بود؟|برگهٔ تمرین شیرجه به ساعت و دقیقه: ۰:۱۵ + ۰:۲۵|۰:۴۰;۴۰ دقیقه|برگهٔ تمرین شیرجه به ساعت و دقیقه: ۰:۱۵ + ۰:۳۵|۰:۵۰;۵۰ دقیقه
+en|math|chess camp|How many pawns remain?|Of eight pawns, two were captured.|6;six|Of eight pawns, five were captured.|3;three
+en|math|caving drill|What was the total drill time?|The caving log lists hours and minutes: 0:45 + 0:30|1:15;75 minutes|The caving log lists hours and minutes: 0:45 + 0:10|0:55;55 minutes

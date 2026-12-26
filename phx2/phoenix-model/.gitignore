@@ -1,0 +1,11 @@
+__pycache__/
+.venv/
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+*.bin
+*.gguf
+runs/
+data/
+*.phm

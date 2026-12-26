@@ -1,0 +1,28 @@
+fa|negation|ندا کلید را برنداشت.|مهران کلید را پنهان کرد.|چه کسی کلید را نگرفت؟|چه کسی کلید را مخفی کرد؟|چه کسی کلید را ساخت؟
+fa|negation|صندلی آبی خالی ماند.|روی صندلی سبز کسی نشست.|کدام صندلی اشغال نشد؟|کدام صندلی خالی نماند؟|کدام صندلی شکسته بود؟
+fa|order|پیش از زنگ، مهسا رفت.|پس از زنگ، پیمان رسید.|کدام رخداد زودتر از زنگ بود؟|کدام رخداد دیرتر از زنگ بود؟|زنگ ساعت چند بود؟
+fa|order|بارگیری بعد از بازرسی بود.|بسته‌بندی قبل از بازرسی بود.|چه کاری پس از بررسی بود؟|چه کاری پیش از بررسی بود؟|بازرس چه کسی بود؟
+fa|revision|شروع مسابقه ابتدا شنبه بود.|اصلاحیه، مسابقه به دوشنبه افتاد.|روز آغاز در برنامهٔ نخست چه بود؟|تاریخ تازهٔ مسابقه چیست؟|مسابقه کجا برگزار شد؟
+fa|revision|نام جدید نشریه سپیده است.|نشریه قبلاً سحر نام داشت.|نام امروزی مجله چیست؟|نام پیشین مجله چه بود؟|مدیر مجله کیست؟
+fa|reference|مهرداد طناب را گرفت و آن را برید.|گیتی پارچه را خرید و آن را شست.|چه چیزی بریده شد؟|چه چیزی شسته شد؟|چه کسی طناب را ساخت؟
+fa|reference|النا ظرف را دید و آن را شکست.|رها پنجره را دید و آن را بست.|النا چه چیزی را شکست؟|چه چیزی را رها بست؟|چه کسی در را باز کرد؟
+fa|fact|تیم شرق مدال نقره گرفت.|تیم غرب جام طلا برد.|کدام تیم نقره برد؟|طلا نصیب کدام تیم شد؟|برندهٔ برنز چه تیمی بود؟
+fa|fact|نقشه در کشوی بالایی است.|بلیت را زیر قالی گذاشتند.|نقشه کجاست؟|جای بلیت کجاست؟|گذرنامه را کجا گذاشتند؟
+fa|cause|جاده به دلیل بهمن بسته شد.|قطار بر اثر نقص فنی ایستاد.|چرا عبور از جاده ممکن نبود؟|علت توقف قطار چه بود؟|چرا پرواز لغو شد؟
+fa|cause|باد چراغ را خاموش کرد.|باران گچ را شست.|چه چیزی نور چراغ را از بین برد؟|چه چیزی گچ را پاک کرد؟|چه چیزی شیشه را شکست؟
+en|negation|Lena refused the invitation.|Tom accepted the invitation.|Who did not agree to come?|Who agreed to come?|Who sent the invitation?
+en|negation|Nobody watered the fern.|The cactus was watered at dawn.|Which plant received no water?|Which plant got water?|Which plant was flowering?
+en|order|The tide rose after sunset.|The ferry left before sunset.|What happened later than sunset?|What happened earlier than sunset?|When did the ferry return?
+en|order|Rain began before the whistle.|Snow fell after the whistle.|What preceded the whistle?|What followed the whistle?|Who blew the whistle?
+en|revision|The first poster advertised jazz.|The revised poster advertised folk.|What genre was originally listed?|What genre did the update list?|Who designed the poster?
+en|revision|The final bill lists tea.|The draft bill listed coffee.|Which drink appears now?|Which drink appeared initially?|Who paid the bill?
+en|reference|Ruth opened a jar and washed it.|Max found a cup and broke it.|What got washed?|What got broken?|What did Max sell?
+en|reference|The otter caught a fish and ate it.|The gull found a shell and dropped it.|What was eaten?|What was dropped?|What was buried?
+en|fact|The ruby was sewn inside a coat.|The pearl lay beneath a hat.|Where was the ruby?|Where was the pearl?|Where was the emerald?
+en|fact|North pier welcomes cyclists.|South pier admits walkers.|Which pier allows bikes?|Which pier allows pedestrians?|Which pier has benches?
+en|cause|The tunnel shut because of flooding.|The bridge shut because of cracks.|What caused the tunnel closure?|Why was the bridge closed?|Why was the pier closed?
+en|cause|A loose cable silenced the speaker.|A flat battery stopped the clock.|Why did the sound stop?|Why did the hands stop moving?|Why did the screen go dark?
+fa|conflict|شاهد اول می‌گوید خودرو سفید بود.|شاهد دوم همان خودرو را سیاه توصیف کرد.|به گفتهٔ شاهد اول رنگ چه بود؟|شاهد دوم چه رنگی دید؟|رنگ واقعی خودرو چه بود؟
+fa|conflict|طبق دفتر نگهبان در باز بود.|در همان لحظه طبق دفتر مدیر در بسته بود.|نگهبان چه وضعی ثبت کرد؟|مدیر چه وضعی ثبت کرد؟|در واقعاً باز بود یا بسته؟
+en|conflict|Omar claims the coin landed heads.|Bea claims the same toss landed tails.|What outcome did Omar report?|What outcome did Bea report?|Which face actually landed up?
+en|conflict|According to Kay the bell rang twice.|According to Jo the same bell rang once during that interval.|What count did Kay give?|What count did Jo give?|How many rings actually occurred?

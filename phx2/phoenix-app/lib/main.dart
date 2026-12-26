@@ -1,0 +1,266 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'phoenix_api.dart';
+import 'phoenix_theme.dart';
+import 'vault.dart';
+import 'time_page.dart';
+import 'guide_page.dart';
+import 'signup_page.dart';
+import 'mini_page.dart';
+
+void main() => runApp(const PhoenixApp());
+
+class PhoenixApp extends StatelessWidget {
+  const PhoenixApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Phoenix',
+    debugShowCheckedModeBanner: false,
+    theme: PhoenixTheme.dark,
+    home: const Directionality(textDirection: TextDirection.rtl, child: PhoenixHome()),
+  );
+}
+
+class PhoenixHome extends StatefulWidget {
+  const PhoenixHome({super.key});
+  @override
+  State<PhoenixHome> createState() => _PhoenixHomeState();
+}
+
+class _PhoenixHomeState extends State<PhoenixHome> {
+  final endpoint = TextEditingController();
+  final email = TextEditingController();
+  final password = TextEditingController();
+  final phrase = TextEditingController();
+  final note = TextEditingController();
+  final tx = TextEditingController();
+  final signature = TextEditingController();
+  final codec = VaultCodec();
+  PhoenixApi? api;
+  String plan = 'monthly';
+  String? claim;
+  String status = 'آماده';
+  bool busy = false;
+
+  @override
+  void dispose() {
+    for (final c in [endpoint,email,password,phrase,note,tx,signature]) {
+      c.dispose();
+    }
+    api?.signOut();
+    super.dispose();
+  }
+
+  Future<void> perform(Future<String> Function() work) async {
+    if (busy) return;
+    setState(() { busy = true; status = 'در حال انجام…'; });
+    try {
+      final message = await work();
+      if (mounted) setState(() => status = message);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => status = 'خطای سرور (${e.status})');
+    } catch (_) {
+      if (mounted) setState(() => status = 'عملیات انجام نشد. تنظیمات، عبارت عبور یا اتصال را بررسی کنید.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<bool> confirm(String message) async =>
+    await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: const Text('تأیید کاربر'), content: Text(message),
+      actions: [TextButton(onPressed: () => Navigator.pop(context,false), child: const Text('لغو')),
+        FilledButton(onPressed: () => Navigator.pop(context,true), child: const Text('تأیید'))],
+    )) == true;
+
+  PhoenixApi get connected => api ?? (throw StateError('Login required'));
+  Future<LocalVaultFile> vaultFile() async {
+    final dir = await getApplicationSupportDirectory();
+    return LocalVaultFile(File('${dir.path}${Platform.pathSeparator}phoenix-vault.enc'));
+  }
+
+  Future<void> verifiedSignup() async {
+    password.clear();
+    final next = await Navigator.of(context).push<PhoenixApi>(
+      MaterialPageRoute(builder: (_) => SignupPage(server: endpoint.text, email: email.text)));
+    if (next == null) return;
+    if (!mounted) {
+      next.signOut();
+      return;
+    }
+    setState(() {
+      api?.signOut();
+      api = next;
+      endpoint.text = next.base.toString();
+      email.clear();
+      claim = null;
+      status = 'ثبت‌نام و ورود موفق / Signed in';
+    });
+  }
+
+  Future<String> signIn(bool register) async {
+    final next = PhoenixApi(endpoint.text);
+    await next.authenticate(email.text, password.text, register: register);
+    api?.signOut();
+    api = next;
+    password.clear();
+    claim = null;
+    return 'ورود موفق';
+  }
+
+  Future<String> saveNote() async {
+    if (note.text.trim().isEmpty) throw const FormatException('Empty note');
+    final file = await vaultFile();
+    final current = await file.read();
+    final state = current == null ? <String,dynamic>{'preferences': {}, 'facts': [], 'history': []}
+      : await codec.decrypt(current, phrase.text);
+    final history = List<dynamic>.from(state['history'] as List? ?? const []);
+    history.add({'role':'user','content':note.text,'timestamp':DateTime.now().toUtc().toIso8601String()});
+    state['history'] = history;
+    state['updated_at'] = DateTime.now().toUtc().toIso8601String();
+    await file.write(await codec.encrypt(state, phrase.text));
+    note.clear();
+    return 'یادداشت در دستگاه رمزنگاری شد.';
+  }
+
+  Future<String> loadNote() async {
+    final blob = await (await vaultFile()).read();
+    if (blob == null) return 'هنوز خزانه‌ای ذخیره نشده است.';
+    final state = await codec.decrypt(blob, phrase.text);
+    final history = state['history'];
+    if (history is List && history.isNotEmpty && history.last is Map) {
+      note.text = (history.last['content'] ?? '').toString();
+    }
+    return 'آخرین یادداشت به‌صورت محلی بازیابی شد.';
+  }
+
+  Future<String> uploadBackup() async {
+    final blob = await (await vaultFile()).read();
+    if (blob == null) return 'ابتدا خزانه محلی بسازید.';
+    await codec.decrypt(blob, phrase.text);
+    String? previous;
+    try {
+      final remote = await connected.backup();
+      final hash = remote['state_hash'];
+      if (hash is! String) throw const FormatException('Invalid backup version');
+      previous = hash;
+    } on ApiException catch(e) {
+      if (e.status != 404) rethrow;
+    }
+    if (!mounted || !await confirm('فقط بسته رمزنگاری‌شده به سرور ارسال می‌شود. ${previous != null ? "نسخهٔ فعلی بکاپ جایگزین خواهد شد." : ""}')) return 'لغو شد.';
+    await connected.upload(blob, await codec.fingerprint(blob), previous);
+    return 'بکاپ رمزنگاری‌شده ارسال شد.';
+  }
+
+  Future<String> restoreBackup() async {
+    final remote = await connected.backup();
+    final blob = remote['encrypted_blob'];
+    if (blob is! String || await codec.fingerprint(blob) != remote['state_hash']) {
+      throw const FormatException('Backup hash mismatch');
+    }
+    await codec.decrypt(blob, phrase.text);
+    if (!mounted || !await confirm('بکاپ تأییدشده جایگزین نسخهٔ محلی می‌شود.')) return 'لغو شد.';
+    await (await vaultFile()).write(blob);
+    return 'بکاپ روی دستگاه بازیابی شد.';
+  }
+
+  Future<String> requestClaim() async {
+    claim = await connected.claimMessage(tx.text.trim(), plan);
+    return 'پیام را در کیف پول خود بررسی و امضا کنید.';
+  }
+
+  Future<String> verifyClaim() async {
+    if (claim == null || !mounted || !await confirm('ثبت این ادعای پرداخت برای حساب واردشده؟')) return 'لغو شد.';
+    await connected.verifyPayment(tx.text.trim(), plan, signature.text.trim());
+    signature.clear();
+    claim = null;
+    return 'سرور ادعای پرداخت را پذیرفت.';
+  }
+
+  Widget field(TextEditingController controller, String label, {bool secret = false, int lines = 1}) =>
+    Padding(padding: const EdgeInsets.only(bottom: 12), child: TextField(
+      controller: controller, obscureText: secret, maxLines: lines,
+      enabled: !busy, decoration: InputDecoration(labelText:label),
+    ));
+
+  Widget action(String label, Future<String> Function() callback) =>
+    FilledButton(onPressed:busy ? null : () => perform(callback), child:Text(label));
+
+  Widget section(String title, List<Widget> children) => Card(
+    color: PhoenixTheme.surface,
+    surfaceTintColor: Colors.transparent,
+    elevation: 0,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: PhoenixTheme.outline, width: 0.6)),
+    child: Padding(padding: const EdgeInsets.all(16), child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch, children:[
+        Text(title, style:Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height:16), ...children,
+      ])));
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('فونیکس | Phoenix'),
+      bottom: const PreferredSize(
+        preferredSize: Size.fromHeight(3),
+        child: SizedBox(height: 3, width: double.infinity,
+          child: DecoratedBox(decoration: BoxDecoration(gradient: PhoenixTheme.brandGradient))),
+      ),
+    ),
+    body: Center(child: ConstrainedBox(constraints:const BoxConstraints(maxWidth:720),
+      child: ListView(padding:const EdgeInsets.all(16), children:[
+        Text(status, key:const Key('status'), style:Theme.of(context).textTheme.titleMedium),
+        if (busy) const LinearProgressIndicator(),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: FilledButton.icon(
+            icon: const Icon(Icons.schedule),
+            label: const Text('محاسبه زمان آفلاین'),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => const TimePage(),
+            )),
+          ),
+        ),
+        OutlinedButton.icon(icon: const Icon(Icons.help_outline), label: const Text('راهنمای محلی'),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const GuidePage()))),
+        if (Platform.isWindows || Platform.isAndroid) OutlinedButton(onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const MiniPage())), child: const Text('آزمایش Mini محلی')),
+        section('حساب کاربری', [
+          OutlinedButton(onPressed:busy ? null : verifiedSignup,
+              child:const Text('ثبت‌نام با تأیید ایمیل / Verify email')),
+          field(endpoint,'آدرس HTTPS سرور'), field(email,'ایمیل'), field(password,'رمز حساب',secret:true),
+          Wrap(spacing:8,runSpacing:8,children:[
+            action('ورود', () => signIn(false)), action('ثبت‌نام', () => signIn(true)),
+            action('وضعیت اشتراک', () async {
+              final a = await connected.account();
+              return a['is_subscribed'] == true ? 'اشتراک فعال است.' : 'اشتراک فعال نیست.';
+            }),
+            action('خروج', () async {api?.signOut();api=null;claim=null;return 'خروج انجام شد.';}),
+          ]),
+        ]),
+        section('خزانه شخصی رمزنگاری‌شده', [
+          field(phrase,'عبارت عبور مستقل خزانه',secret:true), field(note,'یادداشت محلی',lines:3),
+          Wrap(spacing:8,runSpacing:8,children:[
+            action('ذخیره محلی',saveNote),action('خواندن محلی',loadNote),
+            action('ارسال بکاپ',uploadBackup),action('بازیابی بکاپ',restoreBackup),
+          ]),
+        ]),
+        section('تأیید پرداخت توکن', [
+          field(tx,'هش تراکنش موجود'),
+          DropdownButton<String>(value:plan, onChanged:busy ? null : (v) => setState(() {plan=v!;claim=null;}),
+            items:const [DropdownMenuItem(value:'monthly',child:Text('ماهانه')),DropdownMenuItem(value:'yearly',child:Text('سالانه'))]),
+          action('دریافت پیام امضا',requestClaim),
+          if (claim != null) ...[
+            SelectableText(claim!), TextButton(onPressed:busy?null:() => Clipboard.setData(ClipboardData(text:claim!)),child:const Text('کپی پیام')),
+            field(signature,'امضای کیف پول (بدون کلید خصوصی)'),action('تأیید ادعای پرداخت',verifyClaim),
+          ],
+          const Text('این برنامه تراکنش نمی‌سازد و کلید خصوصی دریافت نمی‌کند.'),
+        ]),
+        section('صدا و تولید رسانه', [
+          const Text('اتصال ارائه‌دهنده، مجوز میکروفون و تست دستگاه در نسخه توسعه باقی مانده است.'),
+        ]),
+      ]))),
+  );
+}

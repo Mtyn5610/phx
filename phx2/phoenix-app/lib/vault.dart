@@ -1,0 +1,84 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'package:cryptography/cryptography.dart';
+
+class VaultCodec {
+  static const maxBytes = 5 * 1024 * 1024;
+  static const version = 2;
+  static final _random = Random.secure();
+  static List<int> _bytes(int length) => List<int>.generate(length, (_) => _random.nextInt(256));
+  static final _aad = utf8.encode('Phoenix client vault v2');
+
+  static Future<SecretKey> _key(String passphrase, List<int> salt, int ver) {
+    if (passphrase.trim().isEmpty) throw const FormatException('Passphrase required');
+    return Pbkdf2(macAlgorithm: Hmac.sha256(), iterations: ver == 1 ? 200000 : 600000, bits: 256)
+        .deriveKey(secretKey: SecretKey(utf8.encode(passphrase)), nonce: salt);
+  }
+
+  Future<String> encrypt(Map<String, dynamic> state, String passphrase) async {
+    final salt = _bytes(16);
+    final nonce = _bytes(12);
+    final key = await _key(passphrase, salt, version);
+    final box = await AesGcm.with256bits().encrypt(utf8.encode(jsonEncode(state)),
+       secretKey: key, nonce: nonce, aad: _aad);
+    final envelope = {'v': version, 'salt': base64.encode(salt),
+      'nonce': base64.encode(nonce), 'ciphertext': base64.encode([...box.cipherText, ...box.mac.bytes])};
+    final result = base64.encode(utf8.encode(jsonEncode(envelope)));
+    if (result.length > maxBytes) throw const FormatException('Vault too large');
+    return result;
+  }
+
+  Future<Map<String, dynamic>> decrypt(String blob, String passphrase) async {
+    if (blob.isEmpty || blob.length > maxBytes) throw const FormatException('Invalid vault size');
+    final envelope = jsonDecode(utf8.decode(base64.decode(blob)));
+    if (envelope is! Map<String, dynamic>) throw const FormatException('Invalid vault envelope');
+    final ver = envelope['v'] ?? 1;
+    if (ver is! int || (ver != 1 && ver != version)) throw const FormatException('Unsupported vault version');
+    final salt = base64.decode(envelope['salt'] as String);
+    final nonce = base64.decode(envelope['nonce'] as String);
+    final data = base64.decode(envelope['ciphertext'] as String);
+    if (salt.length != 16 || nonce.length != 12 || data.length < 16) {
+      throw const FormatException('Invalid encryption framing');
+    }
+    final key = await _key(passphrase, salt, ver);
+    final box = SecretBox(data.sublist(0, data.length - 16), nonce: nonce,
+        mac: Mac(data.sublist(data.length - 16)));
+    final plain = await AesGcm.with256bits().decrypt(box, secretKey: key,
+        aad: ver == 1 ? const [] : _aad);
+    final state = jsonDecode(utf8.decode(plain));
+    if (state is! Map<String, dynamic>) throw const FormatException('Invalid state');
+    return state;
+  }
+
+  Future<String> fingerprint(String encrypted) async {
+    final hash = await Sha256().hash(utf8.encode(encrypted));
+    return hash.bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  }
+}
+
+class LocalVaultFile {
+  final File file;
+  LocalVaultFile(this.file);
+
+  Future<String?> read() async {
+    if (!await file.exists()) return null;
+    final size = await file.length();
+    if (size == 0 || size > VaultCodec.maxBytes) throw const FormatException('Invalid vault file');
+    return file.readAsString();
+  }
+
+  Future<void> write(String encrypted) async {
+    if (encrypted.isEmpty || encrypted.length > VaultCodec.maxBytes) {
+      throw const FormatException('Invalid encrypted vault');
+    }
+    await file.parent.create(recursive: true);
+    final tmp = File('${file.path}.${DateTime.now().microsecondsSinceEpoch}.tmp');
+    try {
+      await tmp.writeAsString(encrypted, flush: true);
+      await tmp.rename(file.path);
+    } finally {
+      if (await tmp.exists()) await tmp.delete();
+    }
+  }
+}

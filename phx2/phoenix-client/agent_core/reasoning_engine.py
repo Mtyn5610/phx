@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from typing import Any
+import re
 
 
 @dataclass
@@ -55,19 +56,24 @@ class MultiStepReasoningEngine:
         elif any(w in lower for w in ["خونه", "خانه", "home"]):
             updates["environment"] = "تمرین در خانه"
 
-        for d in ["2 روز", "۲ روز", "3 روز", "۳ روز", "4 روز", "۴ روز", "5 روز", "۵ روز", "6 روز", "۶ روز"]:
-            if d in lower:
-                updates["days_per_week"] = d
+        digits = lower.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
+        match = re.search(r"(?<!\d)([1-7])\s*(?:روز|days?)\b", digits)
+        if match:
+            updates["days_per_week"] = int(match.group(1))
 
-        if any(w in lower for w in ["آسیب", "دیسک", "زانو", "کمر", "شانه", "injury", "pain"]):
+        if any(w in lower for w in ["محدودیت ندارم", "آسیب ندارم", "آسیب‌دیدگی ندارم", "هیچ آسیب", "سالمم", "no injury", "no injuries"]) or lower.strip() in {"خیر", "نه", "no"}:
+            updates["injuries"] = "بدون آسیب اعلام‌شده"
+        elif any(w in lower for w in ["آسیب", "دیسک", "زانو", "کمر", "شانه", "injury", "pain"]):
             updates["injuries"] = text
-        elif any(w in lower for w in ["محدودیت ندارم", "آسیب ندارم", "سالمم", "خیر", "no injury"]):
-            updates.setdefault("injuries", "بدون آسیب اعلام‌شده")
 
         return updates
 
     def plan_turn(self, prompt: str, user_preferences: dict[str, Any]) -> ReasoningPlan:
         intent = self.detect_intent(prompt)
+        if prompt.strip().casefold() in {"لغو", "انصراف", "cancel", "stop"}:
+            intent = "general_assistant"
+        elif intent == "general_assistant" and user_preferences.get("_pending_intent") == "fitness_planning":
+            intent = "fitness_planning"
 
         if intent == "fitness_planning":
             profile = self._extract_known_fitness_info(prompt, user_preferences)

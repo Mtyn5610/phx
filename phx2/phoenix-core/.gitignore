@@ -1,0 +1,15 @@
+.env
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+*.db
+*.sqlite
+*.sqlite3
+local_media_out/
+phoenix_vault.enc
+phoenix_vault.enc.salt
+phoenix_local_memory.enc

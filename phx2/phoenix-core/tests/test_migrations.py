@@ -110,5 +110,24 @@ def test_v1_upgrade(isolated_database):
             async with engine.begin() as conn:
                 assert await conn.scalar(sa.select(m.quota.c.agent_requests_used)) == 4
                 assert await conn.scalar(sa.select(m.users.c.email)) == "sample@example.org"
-                assert await conn.scalar(sa.select(m.revision.c.version)) == 2
+                assert await conn.scalar(sa.select(m.revision.c.version)) == 3
+    asyncio.run(run())
+
+
+def test_v2_upgrade(isolated_database):
+    async def run():
+        async with isolated_database(empty=True) as engine:
+            async with engine.begin() as conn:
+                for table in (*m.legacy, m.quota, m.revision, m.attempts):
+                    await conn.run_sync(table.create)
+                await conn.execute(m.revision.insert().values(version=2))
+                await conn.execute(User.__table__.insert().values(email="existing@example.org", hashed_password="fixture"))
+                await conn.execute(m.attempts.insert().values(bucket="fixture", hits=3, expires=123))
+            await rejected(engine, False)
+            assert await m.migrate(engine, upgrade=True) == "v2"
+            assert await m.migrate(engine, upgrade=True) == "current"
+            async with engine.begin() as conn:
+                assert await conn.scalar(sa.select(m.attempts.c.hits)) == 3
+                assert await conn.scalar(sa.select(m.users.c.hashed_password)) == "fixture"
+                assert await conn.scalar(sa.select(m.revision.c.version)) == 3
     asyncio.run(run())

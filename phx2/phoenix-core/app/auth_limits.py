@@ -13,7 +13,7 @@ from app.migrate import attempts
 
 WINDOW = 60
 # peer, validated identifier
-LIMITS = {"login": (30, 6), "register": (10, 3)}
+LIMITS = {"login": (30, 6), "register": (10, 3), "start": (10, 3), "finish": (20, 6)}
 
 
 def peer(request):

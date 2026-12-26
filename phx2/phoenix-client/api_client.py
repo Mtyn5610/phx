@@ -34,6 +34,22 @@ class PhoenixAPI:
             raise ValueError("Unexpected API response")
         return obj
 
+    async def begin_signup(self, email: str) -> None:
+        self.token = None
+        result = await self._request("POST", "/auth/signup/start", {"email": email}, authenticated=False)
+        if result != {"status": "accepted"}:
+            raise ValueError("Invalid signup response")
+
+    async def complete_signup(self, email: str, code: str, password: str) -> None:
+        self.token = None
+        result = await self._request("POST", "/auth/signup/finish",
+                                     {"email": email, "code": code, "password": password},
+                                     authenticated=False)
+        token = result.get("access_token")
+        if not isinstance(token, str) or not token:
+            raise ValueError("Invalid signup response")
+        self.token = token
+
     async def authenticate(self, email: str, password: str, *, register: bool = False) -> None:
         self.token = None
         result = await self._request("POST", "/auth/register" if register else "/auth/login",

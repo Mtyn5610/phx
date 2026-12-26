@@ -5,6 +5,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import signup
+from app.config import settings
 from app.auth import create_access_token, get_current_user, hash_password, verify_password
 from app.auth_limits import AttemptRoute, reserve
 from app.database import get_db
@@ -22,6 +24,8 @@ async def register_user(
     db: AsyncSession = Depends(get_db),
     lang: str = Depends(get_lang),
 ):
+    if settings.REQUIRE_EMAIL_VERIFICATION:
+        raise HTTPException(403, "Email verification required")
     await reserve(db, "register", "email", body.email.lower())
     password_hash = await asyncio.to_thread(hash_password, body.password)
     user = User(email=body.email.lower(), hashed_password=password_hash)
@@ -60,3 +64,13 @@ async def get_me(current_user: User = Depends(get_current_user)):
         is_subscribed=current_user.is_subscribed,
         subscription_expires_at=current_user.subscription_expires_at,
     )
+
+@router.post("/signup/start", status_code=202)
+async def begin_signup(body: signup.Start, db: AsyncSession = Depends(get_db)):
+    return await signup.start(db, body.email.lower())
+
+
+@router.post("/signup/finish", status_code=201, response_model=TokenResponse)
+async def complete_signup(body: signup.Finish, db: AsyncSession = Depends(get_db)):
+    user_id = await signup.finish(db, body)
+    return TokenResponse(access_token=create_access_token(user_id))

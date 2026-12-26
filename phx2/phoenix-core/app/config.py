@@ -1,4 +1,4 @@
-from pydantic import Field
+from pydantic import EmailStr, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,6 +8,13 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str = Field(min_length=32)
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 10080
+
+    REQUIRE_EMAIL_VERIFICATION: bool = False
+    SIGNUP_SMTP_HOST: str | None = None
+    SIGNUP_SMTP_PORT: int = Field(default=465, ge=1, le=65535)
+    SIGNUP_SMTP_USER: str | None = None
+    SIGNUP_SMTP_PASSWORD: SecretStr | None = None
+    SIGNUP_FROM: EmailStr | None = None
 
     RPC_URL: str = "https://bsc-dataseed.binance.org/"
     TOKEN_CONTRACT_ADDRESS: str = "0xb23Bbd84ee9F220374ec6EdC2d9ee6CDeA127899"

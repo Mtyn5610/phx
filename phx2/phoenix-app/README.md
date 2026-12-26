@@ -1,5 +1,7 @@
 # Phoenix native client (step 12)
 
+[راهنمای محلی فارسی و انگلیسی](GUIDE_FA.md)
+
 [راهنمای محاسبه آفلاین و اجرای نسخه آزمایشی](TIME_FA.md)
 
 Flutter shared source for Android, iOS and Windows. This is a functional development client, not a released app.

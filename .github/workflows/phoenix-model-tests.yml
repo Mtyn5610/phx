@@ -7,6 +7,9 @@ on:
       - "phx2/phoenix-app/test/time_cases.json"
       - "phx2/phoenix-client/main_client.py"
       - "phx2/phoenix-client/mini_client.py"
+      - "phx2/phoenix-client/local_guide.py"
+      - "phx2/phoenix-app/assets/guide_v1.json"
+      - "phx2/phoenix-app/test/guide*.json"
       - ".github/workflows/phoenix-model-tests.yml"
   pull_request:
     paths:
@@ -14,6 +17,9 @@ on:
       - "phx2/phoenix-app/test/time_cases.json"
       - "phx2/phoenix-client/main_client.py"
       - "phx2/phoenix-client/mini_client.py"
+      - "phx2/phoenix-client/local_guide.py"
+      - "phx2/phoenix-app/assets/guide_v1.json"
+      - "phx2/phoenix-app/test/guide*.json"
       - ".github/workflows/phoenix-model-tests.yml"
 
 permissions:

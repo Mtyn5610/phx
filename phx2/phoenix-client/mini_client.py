@@ -61,6 +61,9 @@ def request(args, raw):
         text = raw.decode("utf-8-sig").replace("\r\n", "\n").removesuffix("\n")
     except UnicodeDecodeError:
         return unavailable("invalid_utf8")
+    if args.mode == "guide":
+        from local_guide import lookup
+        return lookup(text)
     if not text:
         return unavailable("empty_input")
     if args.mode in ("work", "کارکرد"):
@@ -99,8 +102,8 @@ def read_input():
 
 def run(argv):
     parser = argparse.ArgumentParser(prog="main_client.py mini", description=__doc__)
-    parser.add_argument("mode", choices=("work", "کارکرد", "sum", "جمع", "ask"),
-                        help="work: H:MM rows or start-end shifts, sum: H:MM + H:MM, ask: local Mini")
+    parser.add_argument("mode", choices=("work", "کارکرد", "sum", "جمع", "ask", "guide"),
+                        help="work: H:MM rows or start-end shifts, sum: H:MM + H:MM, ask: local Mini, guide: local docs")
     parser.add_argument("--run", type=Path, help="Trusted local Mini checkpoint for ask only")
     parser.add_argument("--confirm-experimental", action="store_true")
     parser.add_argument("--language", choices=("fa", "en", "code"), default="fa")
@@ -108,5 +111,8 @@ def run(argv):
     if args.mode != "ask" and (args.run or args.confirm_experimental):
         parser.error("Mini options require ask")
     result = request(args, read_input())
-    print(json.dumps(result))
+    if args.mode == "guide":
+        sys.stdout.buffer.write((json.dumps(result, ensure_ascii=False)+"\n").encode())
+    else:
+        print(json.dumps(result))
     return 2 if result["answer"] is None else 0

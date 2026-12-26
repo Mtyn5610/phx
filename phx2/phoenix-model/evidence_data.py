@@ -128,15 +128,36 @@ def export(rows, dest):
         folder.rename(dest)
 
 
+def review(rows, identifier):
+    row = next((r for r in rows if r["id"] == identifier and r["split"] in ("train", "dev")), None)
+    require(row is not None, "unknown or restricted record")
+    print(identifier, row["language"], row["origin"], row["author"])
+    print(row["passage"])
+    print(row["question"])
+    try:
+        response = input("پاسخ یا علت امتناع / Answer or reason to abstain: ")
+    except (EOFError, KeyboardInterrupt):
+        raise ValueError("review cancelled") from None
+    require(response.strip(), "response required")
+    print("Draft comparison / مقایسه", fingerprint(row))
+    print(json.dumps({k: row[k] for k in ("label", "answer", "spans", "rationale", "review")},
+                     ensure_ascii=False, indent=2))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
-    parser.add_argument("--export", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--export", type=Path)
+    mode.add_argument("--review", metavar="ID", help="blind first pass, no writes")
     parser.add_argument("--fingerprints", action="store_true")
     args = parser.parse_args()
     try:
         rows = audit(args.source)
-        report = {"schema": VERSION, "dataset_sha256": digest(rows), "records": len(rows),
+        if args.review is not None:
+            return review(rows, args.review)
+        report = {"matrix": Counter("/".join((r["split"], r["language"], r["label"])) for r in rows),
+                  "schema": VERSION, "dataset_sha256": digest(rows), "records": len(rows),
                   "review": Counter(r["review"]["status"] for r in rows),
                   "coverage": Counter("/".join(r[k] for k in ("split", "language", "topic", "label")) for r in rows)}
         if args.fingerprints:

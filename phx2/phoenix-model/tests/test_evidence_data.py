@@ -41,6 +41,30 @@ class Evidence(unittest.TestCase):
         self.write(fixture())
         self.cli("blocked", False)
 
+    def test_candidate_manifest(self):
+        path = ROOT / "evidence_v1.jsonl"
+        result = subprocess.check_output([sys.executable, ROOT / "evidence_data.py", path, "--fingerprints"])
+        report = json.loads(result)
+        self.assertEqual(report, json.loads((ROOT / "evidence_v1.audit.json").read_bytes()))
+        for split in ("train", "dev"):
+            for lang in ("fa", "en"):
+                for label in ev.COUNTS:
+                    self.assertGreaterEqual(report["matrix"][f"{split}/{lang}/{label}"], 3)
+
+    def test_blind_review(self):
+        row = fixture()
+        for split, reply, status in [("train", "", 2), ("dev", "  ", 2),
+                                     ("locked_final", "disc", 2), ("dev", "disc", 0)]:
+            self.write(dict(row, split=split))
+            before = self.source.read_bytes()
+            result = subprocess.run([sys.executable, ROOT / "evidence_data.py", self.source,
+                                     "--review", row["id"]], input=reply, capture_output=True, text=True)
+            self.assertEqual(result.returncode, status)
+            self.assertEqual(row["rationale"] in result.stdout, status == 0)
+            self.assertEqual(row["label"] in result.stdout, status == 0)
+            self.assertEqual(row["question"] in result.stdout, split != "locked_final")
+            self.assertEqual(before, self.source.read_bytes())
+
     def test_invalid(self):
         for change in [dict(label="conflict"), dict(answer=None), dict(label="negation", answer=None),
                        dict(spans=[dict(start=True, end=6, text="disc")]), dict(extra=True),

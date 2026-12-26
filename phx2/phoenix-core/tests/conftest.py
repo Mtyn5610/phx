@@ -27,16 +27,14 @@ def isolated_database(request, tmp_path):
         pytest.skip("requires the disposable PostgreSQL CI service")
 
     @asynccontextmanager
-    async def open_database():
-        from app.database import Base
-        # Register all model metadata before create_all.
-        from app import models  # noqa: F401
+    async def open_database(*, empty=False):
+        from app.migrate import migrate
 
         if backend == "sqlite":
             engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'isolated.db'}")
             try:
-                async with engine.begin() as conn:
-                    await conn.run_sync(Base.metadata.create_all)
+                if not empty:
+                    await migrate(engine, upgrade=True)
                 yield engine
             finally:
                 await engine.dispose()
@@ -55,8 +53,8 @@ def isolated_database(request, tmp_path):
                 await conn.execute(CreateSchema(schema))
             created = True
             engine = admin.execution_options(schema_translate_map={None: schema})
-            async with engine.begin() as conn:
-                await conn.run_sync(Base.metadata.create_all)
+            if not empty:
+                await migrate(engine, upgrade=True)
             yield engine
         finally:
             try:

@@ -22,7 +22,6 @@ jobs:
       run:
         working-directory: phx2/phoenix-core
     env:
-      JWT_SECRET_KEY: ci-only-secret-key-with-at-least-32-characters
       PYTHONPATH: .
     steps:
       - uses: actions/checkout@v4
@@ -62,7 +61,6 @@ jobs:
       run:
         working-directory: phx2/phoenix-core
     env:
-      JWT_SECRET_KEY: ci-only-secret-key-with-at-least-32-characters
       DATABASE_URL: "sqlite+aiosqlite:///:memory:"
       PYTHONPATH: .
       PHOENIX_TEST_POSTGRES: "1"

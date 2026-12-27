@@ -1,6 +1,7 @@
 """Run only as a standalone test. No production DB, sender or credentials."""
 import asyncio
 import os
+import secrets
 from pathlib import Path
 import socket
 import sys
@@ -12,7 +13,7 @@ import uvicorn
 async def smoke(folder):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"phoenix-core"))
     os.environ.update(DATABASE_URL=f"sqlite+aiosqlite:///{folder}/test.db",
-                      JWT_SECRET_KEY="synthetic-signup-fixture-only-no-real-key",
+                      JWT_SECRET_KEY=secrets.token_urlsafe(48),
                       REQUIRE_EMAIL_VERIFICATION="true", SIGNUP_SMTP_HOST="smtp.invalid",
                       SIGNUP_SMTP_USER="fake", SIGNUP_SMTP_PASSWORD="fake",
                       SIGNUP_FROM="fixture@example.org")

@@ -1,8 +1,6 @@
 import asyncio
-import os
 from datetime import datetime, timedelta, timezone
 
-os.environ.setdefault("JWT_SECRET_KEY", "test-only-secret-key-with-at-least-32-characters")
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 

@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import get_current_user
 from app.config import settings
 from app.database import engine, get_db
-from app.migrate import migrate
+from app.migrate import SchemaError, migrate
 from app.guardrails import guardrails
 from app.i18n import get_lang, get_msg
 from app.models import User
@@ -20,7 +20,12 @@ from app.routes import auth_routes, media_routes, payment_routes, vault_routes
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    await migrate(engine)
+    try:
+        await migrate(engine)
+    except SchemaError:
+        raise SchemaError("Schema check failed. See MIGRATIONS_FA.md") from None
+    except Exception:
+        raise RuntimeError("Core database startup failed") from None
     yield
 
 

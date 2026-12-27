@@ -42,6 +42,7 @@
 - CI: `.github/workflows/phoenix-core-tests.yml` و `.github/workflows/phoenix-native-tests.yml`.
 
 ### اجرای محلی (تنها محیط توسعه)
+[کنترل آفلاین پیکربندی Core](phx2/phoenix-core/CONFIG_FA.md) را پیش از اجرای محلی انجام دهید. کلید نمونه عمداً نامعتبر است. اعتبارسنجی الگوریتم، عمر توکن و پیام خطای امن با فرایندهای ساختگی آزموده می‌شود.
 
 ```sh
 cd phx2/phoenix-core

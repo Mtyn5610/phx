@@ -24,6 +24,18 @@ Future<void> main(List<String> args) async {
     }
   }
   final other = await codec.encrypt(state, password);
+  var active = true;
+  final stale = await restorePortable(target, other, password, () async {
+    active = false; // Lock while confirmation is visible.
+    return true;
+  }, active: () => active);
+  if (stale || active || await target.read() != source) throw StateError('stale consent');
+  try {
+    await target.write(other, active: () => false);
+    throw Exception('stale write');
+  } on StateError {
+    if (await target.read() != source) throw StateError('late replace');
+  }
   if (await restorePortable(target, other, password, deny)) throw StateError('cancel');
   for (final pair in [(other, 'wrong'), ('${other}!', password)]) {
     var failed = false;

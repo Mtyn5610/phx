@@ -68,7 +68,7 @@ class LocalVaultFile {
     return ascii.decode(await file.openRead(0, size).expand((chunk) => chunk).toList());
   }
 
-  Future<void> write(String encrypted) async {
+  Future<void> write(String encrypted, {bool Function()? active}) async {
     if (encrypted.isEmpty || encrypted.length > VaultCodec.maxBytes) {
       throw const FormatException('Invalid encrypted vault');
     }
@@ -77,6 +77,7 @@ class LocalVaultFile {
     final tmp = File('${staging.path}/vault.enc');
     try {
       await tmp.writeAsString(encrypted, flush: true);
+      if (active != null && !active()) throw StateError('Vault locked');
       await tmp.rename(file.path);
     } finally {
       try {
@@ -124,9 +125,12 @@ void validateRecoveryState(Map<String, dynamic> state) {
 }
 
 Future<bool> restorePortable(LocalVaultFile target, String blob, String password,
-    Future<bool> Function() confirm) async {
+    Future<bool> Function() confirm, {bool Function()? active}) async {
   await verifyPortable(blob, password);
-  if (await target.file.exists() && !await confirm()) return false;
-  await target.write(blob);
+  final exists = await target.file.exists();
+  if (active != null && !active()) return false;
+  if (exists && !await confirm()) return false;
+  if (active != null && !active()) return false;
+  await target.write(blob, active: active);
   return true;
 }

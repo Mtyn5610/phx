@@ -27,12 +27,15 @@ class PhoenixApp extends StatelessWidget {
 }
 
 class PhoenixHome extends StatefulWidget {
-  const PhoenixHome({super.key});
+  const PhoenixHome({super.key, this.storage, this.vaultCodec, this.pickBackup});
+  final LocalVaultFile? storage;
+  final VaultCodec? vaultCodec;
+  final Future<Uint8List?> Function()? pickBackup;
   @override
   State<PhoenixHome> createState() => _PhoenixHomeState();
 }
 
-class _PhoenixHomeState extends State<PhoenixHome> {
+class _PhoenixHomeState extends State<PhoenixHome> with WidgetsBindingObserver {
   final endpoint = TextEditingController();
   final email = TextEditingController();
   final password = TextEditingController();
@@ -40,15 +43,75 @@ class _PhoenixHomeState extends State<PhoenixHome> {
   final note = TextEditingController();
   final tx = TextEditingController();
   final signature = TextEditingController();
-  final codec = VaultCodec();
+  late final codec = widget.vaultCodec ?? VaultCodec();
   PhoenixApi? api;
   String plan = 'monthly';
   String? claim;
   String status = 'آماده';
   bool busy = false;
 
+  int generation = 0;
+  int pickerGeneration = 0;
+  bool dirty = false;
+  bool foreground = true;
+  String? selected;
+  static const locked = 'خزانه قفل شد.';
+  static const draftWarning = 'ابتدا پیش‌نویس را ذخیره یا پاک کنید.';
+
+  bool current(int id) => mounted && foreground && generation == id;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    foreground = state == AppLifecycleState.resumed;
+    if (!foreground) clearVault();
+  }
+
+  void clearVault({bool manual = false}) {
+    final discarded = dirty;
+    final visible = note.text.isNotEmpty || phrase.text.isNotEmpty;
+    generation++;
+    if (manual) pickerGeneration++;
+    phrase.clear();
+    note.clear();
+    dirty = false;
+    selected = null;
+    setState(() {
+      if (manual || visible) {
+        status = discarded ? 'خزانه قفل و پیش‌نویس ذخیره‌نشده پاک شد.' : locked;
+      }
+    });
+  }
+
+  Future<void> lockVault() async {
+    final id = generation;
+    if (dirty && !await confirm('پیش‌نویس ذخیره نشده است. پاک شود و خزانه قفل شود؟')) return;
+    if (current(id)) clearVault(manual: true);
+  }
+
+  // The Android system picker may pause the app. Its result alone never authorizes a write.
+  Future<String> selectBackup() async {
+    if (dirty) return draftWarning;
+    clearVault(manual: true);
+    final ticket = pickerGeneration;
+    final bytes = await (widget.pickBackup?.call() ??
+        const MethodChannel('phoenix/mini').invokeMethod<Uint8List>('restoreVault'));
+    if (!mounted || ticket != pickerGeneration || bytes == null) return 'لغو شد.';
+    if (bytes.isEmpty || bytes.length > VaultCodec.maxBytes) return 'فایل نامعتبر است.';
+    selected = ascii.decode(bytes);
+    return 'عبارت عبور را وارد کنید و ادامهٔ بازیابی را بزنید.';
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    generation++;
+    selected = null;
     for (final c in [endpoint,email,password,phrase,note,tx,signature]) {
       c.dispose();
     }
@@ -85,6 +148,7 @@ class _PhoenixHomeState extends State<PhoenixHome> {
 
   PhoenixApi get connected => api ?? (throw StateError('Login required'));
   Future<LocalVaultFile> vaultFile() async {
+    if (widget.storage != null) return widget.storage!;
     final dir = await getApplicationSupportDirectory();
     return LocalVaultFile(File('${dir.path}${Platform.pathSeparator}phoenix-vault.enc'));
   }
@@ -119,25 +183,39 @@ class _PhoenixHomeState extends State<PhoenixHome> {
   }
 
   Future<String> saveNote() async {
+    final id = generation;
+    if (!current(id)) return locked;
     if (note.text.trim().isEmpty) return 'ابتدا یادداشت محلی را وارد کنید.';
     if (phrase.text.trim().isEmpty) return 'عبارت عبور خزانه را وارد کنید.';
     final file = await vaultFile();
-    final current = await file.read();
-    final state = current == null ? <String,dynamic>{'preferences': {}, 'facts': [], 'history': []}
-      : await codec.decrypt(current, phrase.text);
+    final existing = await file.read();
+    if (!current(id)) return locked;
+    final state = existing == null ? <String,dynamic>{'preferences': {}, 'facts': [], 'history': []}
+      : await codec.decrypt(existing, phrase.text);
+    if (!current(id)) return locked;
     final history = List<dynamic>.from(state['history'] as List? ?? const []);
     history.add({'role':'user','content':note.text,'timestamp':DateTime.now().toUtc().toIso8601String()});
     state['history'] = history;
     state['updated_at'] = DateTime.now().toUtc().toIso8601String();
-    await file.write(await codec.encrypt(state, phrase.text));
+    final encrypted = await codec.encrypt(state, phrase.text);
+    if (!current(id)) return locked;
+    await file.write(encrypted, active: () => current(id));
+    if (!current(id)) return locked;
+    dirty = false;
     note.clear();
     return 'یادداشت در دستگاه رمزنگاری شد.';
   }
 
   Future<String> loadNote() async {
+    final id = generation;
+    if (!current(id)) return locked;
+    if (dirty) return draftWarning;
     final blob = await (await vaultFile()).read();
     if (blob == null) return 'هنوز خزانه‌ای ذخیره نشده است.';
+    if (!current(id)) return locked;
     final state = await codec.decrypt(blob, phrase.text);
+    if (!current(id)) return locked;
+    note.clear();
     final history = state['history'];
     if (history is List && history.isNotEmpty && history.last is Map) {
       note.text = (history.last['content'] ?? '').toString();
@@ -146,6 +224,9 @@ class _PhoenixHomeState extends State<PhoenixHome> {
   }
 
   Future<String> portable(bool restore) async {
+    final id = generation;
+    if (!current(id)) return locked;
+    if (dirty) return draftWarning;
     const channel = MethodChannel('phoenix/mini');
     const cancelled = 'لغو شد.';
     final password = phrase.text;
@@ -159,12 +240,15 @@ class _PhoenixHomeState extends State<PhoenixHome> {
         if (blob == null) return 'خزانه‌ای وجود ندارد.';
         await verifyPortable(blob, password);
       }
-      if (!mounted) return cancelled;
-      if (Platform.isAndroid) {
+      if (!current(id)) return locked;
+      if (restore && (Platform.isAndroid || widget.pickBackup != null)) {
+        if (selected == null) return cancelled;
+        blob = selected;
+      } else if (Platform.isAndroid) {
         final bytes = await channel.invokeMethod<Uint8List>(
-            restore ? 'restoreVault' : 'saveVault', blob == null ? null : ascii.encode(blob));
+            'saveVault', ascii.encode(blob!));
         if (bytes == null) return cancelled;
-        if (restore) blob = ascii.decode(bytes);
+
       } else {
         var path = '';
         final chosen = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
@@ -177,6 +261,7 @@ class _PhoenixHomeState extends State<PhoenixHome> {
             FilledButton(onPressed: () => Navigator.pop(ctx, path), child: const Text('ادامه')),
           ],
         ));
+        if (!current(id)) return locked;
         if (chosen == null) return cancelled;
         if (!RegExp(r'^[A-Za-z]:[\\/]').hasMatch(chosen) ||
             chosen.substring(2).contains(':') || !chosen.endsWith('.enc')) {
@@ -191,10 +276,13 @@ class _PhoenixHomeState extends State<PhoenixHome> {
         }
       }
       if (!restore) return 'نسخهٔ رمزگذاری‌شده ذخیره شد.';
+      if (!current(id)) return locked;
+      selected = null;
       final ok = await restorePortable(local, blob!, password, () async =>
-          mounted && await confirm('کل خزانه فعلی با این نسخه جایگزین شود؟'));
+          current(id) && await confirm('کل خزانه فعلی با این نسخه جایگزین شود؟'),
+          active: () => current(id));
       if (!ok) return cancelled;
-      if (mounted) note.clear();
+      if (current(id)) note.clear();
       return 'خزانه بازیابی شد. برای خواندن، عبارت عبور را دوباره وارد کنید.';
     } catch (_) {
       return 'عملیات فایل ناموفق بود. عبارت، فایل v2 و مسیر را بررسی کنید. خروجی باید فایل تازه باشد.';
@@ -202,9 +290,13 @@ class _PhoenixHomeState extends State<PhoenixHome> {
   }
 
   Future<String> uploadBackup() async {
+    final id = generation;
+    if (!current(id)) return locked;
     final blob = await (await vaultFile()).read();
     if (blob == null) return 'ابتدا خزانه محلی بسازید.';
+    if (!current(id)) return locked;
     await codec.decrypt(blob, phrase.text);
+    if (!current(id)) return locked;
     String? previous;
     try {
       final remote = await connected.backup();
@@ -214,21 +306,28 @@ class _PhoenixHomeState extends State<PhoenixHome> {
     } on ApiException catch(e) {
       if (e.status != 404) rethrow;
     }
-    if (!mounted || !await confirm('فقط بسته رمزنگاری‌شده به سرور ارسال می‌شود. ${previous != null ? "نسخهٔ فعلی بکاپ جایگزین خواهد شد." : ""}')) return 'لغو شد.';
-    await connected.upload(blob, await codec.fingerprint(blob), previous);
+    if (!current(id) || !await confirm('فقط بسته رمزنگاری‌شده به سرور ارسال می‌شود. ${previous != null ? "نسخهٔ فعلی بکاپ جایگزین خواهد شد." : ""}')) return 'لغو شد.';
+    final hash = await codec.fingerprint(blob);
+    if (!current(id)) return locked;
+    await connected.upload(blob, hash, previous);
     return 'بکاپ رمزنگاری‌شده ارسال شد.';
   }
 
   Future<String> restoreBackup() async {
+    final id = generation;
+    if (!current(id)) return locked;
+    if (dirty) return draftWarning;
     final remote = await connected.backup();
     final blob = remote['encrypted_blob'];
     if (blob is! String || await codec.fingerprint(blob) != remote['state_hash']) {
       throw const FormatException('Backup hash mismatch');
     }
+    if (!current(id)) return locked;
     validateRecoveryState(await codec.decrypt(blob, phrase.text));
-    if (!mounted || !await confirm('بکاپ تأییدشده جایگزین نسخهٔ محلی می‌شود.')) return 'لغو شد.';
-    await (await vaultFile()).write(blob);
-    if (mounted) note.clear();
+    if (!current(id) || !await confirm('بکاپ تأییدشده جایگزین نسخهٔ محلی می‌شود.')) return 'لغو شد.';
+    if (!current(id)) return locked;
+    await (await vaultFile()).write(blob, active: () => current(id));
+    if (current(id)) note.clear();
     return 'بکاپ روی دستگاه بازیابی شد.';
   }
 
@@ -247,6 +346,8 @@ class _PhoenixHomeState extends State<PhoenixHome> {
 
   Widget field(TextEditingController controller, String label, {bool secret = false, int lines = 1}) =>
     Padding(padding: const EdgeInsets.only(bottom: 12), child: TextField(
+      key: controller == note || controller == phrase ? ValueKey((controller == note, generation)) : null,
+      onChanged: controller == note ? (text) => dirty = text.isNotEmpty : null,
       controller: controller, enableIMEPersonalizedLearning: false, enableSuggestions: false, autocorrect: false, obscureText: secret, maxLines: lines,
       enabled: !busy, decoration: InputDecoration(labelText:label),
     ));
@@ -300,12 +401,19 @@ class _PhoenixHomeState extends State<PhoenixHome> {
           child: const Text('تبدیل واحد / Units')),
         section('خزانه شخصی رمزنگاری‌شده', [
           const Text('عبارت عبور را جدا نگه دارید. بدون آن بازیابی ممکن نیست.'),
+          const Text('با خروج از تمرکز برنامه، عبارت و متن حتی اگر ذخیره نشده باشند پاک می‌شوند. ابتدا ذخیره کنید.'),
+          OutlinedButton(onPressed: lockVault, child: const Text('قفل خزانه')),
           field(phrase,'عبارت عبور مستقل خزانه',secret:true), field(note,'یادداشت محلی',lines:3),
           Wrap(spacing:8,runSpacing:8,children:[
             action('ذخیره محلی',saveNote),action('خواندن محلی',loadNote),
-            if (Platform.isWindows || Platform.isAndroid) ...[
+            if (Platform.isWindows || Platform.isAndroid || widget.pickBackup != null) ...[
               action('ذخیره بکاپ آفلاین', () => portable(false)),
-              action('بازیابی از فایل', () => portable(true)),
+              if (Platform.isAndroid || widget.pickBackup != null) ...[
+                action('بازیابی از فایل', selectBackup),
+                if (selected != null)
+                  action('ادامهٔ بازیابی', () => portable(true)),
+              ] else
+                action('بازیابی از فایل', () => portable(true)),
             ],
           ]),
         ]),

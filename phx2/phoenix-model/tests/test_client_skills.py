@@ -38,6 +38,19 @@ class ClientSkills(unittest.TestCase):
                         expected["rows"] = rest[0]
                 self.assertEqual(self.invoke(mode, text), expected)
 
+    def test_offline_route(self):
+        path = CLIENT.parents[1] / "phoenix-app/test/offline_cases.json"
+        for text, skill, expected in json.loads(path.read_text(encoding="utf-8")):
+            with self.subTest(text=text):
+                result = self.invoke("offline", text)
+                self.assertEqual(result.get("skill"), skill)
+                key = "path" if skill == "guide" else "answer" if skill else "error"
+                self.assertEqual(result[key], expected)
+                if skill:
+                    self.assertEqual(result["source"], "local_guide" if skill == "guide" else "deterministic")
+        self.assertEqual(self.invoke("آفلاین", "1 km to m")["answer"], "1000 m")
+        self.assertEqual(self.invoke("offline", "a" * 4097)["error"], "input_too_large")
+
     def test_unit_contract(self):
         path = CLIENT.parents[1] / "phoenix-app/test/unit_cases.json"
         for text, expected in json.loads(path.read_text(encoding="utf-8")):

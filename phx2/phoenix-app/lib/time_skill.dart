@@ -28,10 +28,7 @@ TimeResult calculateTime(String input, TimeMode mode) {
   var text = input.replaceFirst(RegExp(r'^\uFEFF'), '').replaceAll('\r\n', '\n');
   if (text.endsWith('\n')) text = text.substring(0, text.length - 1);
   if (text.isEmpty) return _fail('empty_input');
-  text = text.replaceAllMapped(RegExp('[۰-۹٠-٩]'), (m) {
-    final code = m[0]!.codeUnitAt(0);
-    return (code - (code >= 0x6f0 ? 0x6f0 : 0x660)).toString();
-  });
+  text = _digits(text);
 
   var minutes = 0;
   if (mode == TimeMode.sum) {
@@ -71,3 +68,10 @@ TimeResult calculateTime(String input, TimeMode mode) {
   return {'source': 'deterministic', 'skill': 'workday',
     'rows': lines.length, 'answer': _format(minutes)};
 }
+
+String _digits(String text) => text.replaceAllMapped(RegExp('[۰-۹٠-٩]'), (m) {
+    final code = m[0]!.codeUnitAt(0);
+    return (code - (code >= 0x6f0 ? 0x6f0 : 0x660)).toString();
+  });
+
+bool startsWithShift(String input) => _shift.hasMatch(_digits(input.split('\n').first));

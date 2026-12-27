@@ -1,5 +1,7 @@
 # Phoenix native client (step 12)
 
+[پرسش آفلاین و سه مهارت محلی](OFFLINE_FA.md)
+
 [تبدیل واحد آفلاین](UNITS_FA.md)
 
 [نصب و چک‌لیست آلفای خصوصی Windows و Android](ALPHA_FA.md)

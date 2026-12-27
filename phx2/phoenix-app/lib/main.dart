@@ -7,6 +7,7 @@ import 'phoenix_api.dart';
 import 'phoenix_theme.dart';
 import 'vault.dart';
 import 'time_page.dart';
+import 'offline_page.dart';
 import 'unit_page.dart';
 import 'guide_page.dart';
 import 'signup_page.dart';
@@ -281,6 +282,8 @@ class _PhoenixHomeState extends State<PhoenixHome> {
         const Text('محاسبه، راهنما و خزانه بدون حساب، اینترنت یا مدل کار می‌کنند.'),
         Text(status, key:const Key('status'), style:Theme.of(context).textTheme.titleMedium),
         if (busy) const LinearProgressIndicator(),
+        OutlinedButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const OfflinePage())),
+          child: const Text("پرسش آفلاین / Offline")),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: FilledButton.icon(

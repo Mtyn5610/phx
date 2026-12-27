@@ -24,6 +24,12 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await tap(find.text('پرسش آفلاین / Offline'));
+    await tester.enterText(find.byType(TextField), '۳٫۵ ساعت به دقیقه');
+    await tap(find.text('بررسی / Check'));
+    expect(find.text('210 min'), findsOneWidget);
+    debugPrint('OFFLINE_ROUTER OK');
+    await back();
     await tap(find.text('محاسبه زمان آفلاین'));
     await tap(find.text('کارکرد روزانه'));
     await tap(find.text('درج نمونه'));

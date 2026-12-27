@@ -54,6 +54,34 @@ def workday(lines):
                 answer=f"{minutes // 60}:{minutes % 60:02d}")
 
 
+def offline(text):
+    """Explicit requests take precedence. Never retry a failed skill as another."""
+    from units import convert
+    from local_guide import lookup
+
+    def clarify():
+        return unavailable("clarify", examples=["work: 08:00-12:00", "۲ کیلومتر به متر",
+                                                "guide: privacy", "راهنما: کارکرد روزانه"])
+
+    text = text.strip(" ")
+    prefix = re.match(r"^(work|workday|کارکرد|convert|تبدیل|guide|راهنما) *: *", text, re.I | re.ASCII)
+    mode = prefix[1].lower() if prefix else ""
+    body = text[prefix.end():] if prefix else text
+    if not body or body.endswith("\n") or "\ufeff" in body:
+        return clarify()
+    if mode in ("work", "workday", "کارکرد") or (
+            not mode and SHIFT.fullmatch(body.split("\n", 1)[0].translate(DIGITS).strip(" "))):
+        return workday(body.split("\n"))
+    if mode in ("guide", "راهنما") or (
+            not mode and re.search(r"(?:^| )(?:phoenix|فونیکس)(?: |[?؟]|$)", body, re.I | re.ASCII)):
+        guide = lookup(body)
+        return dict(guide, skill="guide") if guide["answer"] else clarify()
+    answer = convert(body)
+    if answer:
+        return dict(source="deterministic", skill="units", answer=answer)
+    return unavailable("invalid_conversion") if mode else clarify()
+
+
 def request(args, raw):
     if len(raw) > MAX_BYTES:
         return unavailable("input_too_large")
@@ -61,6 +89,8 @@ def request(args, raw):
         text = raw.decode("utf-8-sig").replace("\r\n", "\n").removesuffix("\n")
     except UnicodeDecodeError:
         return unavailable("invalid_utf8")
+    if args.mode in ("offline", "آفلاین"):
+        return offline(text)
     if args.mode == "guide":
         from local_guide import lookup
         return lookup(text)
@@ -107,8 +137,8 @@ def read_input():
 
 def run(argv):
     parser = argparse.ArgumentParser(prog="main_client.py mini", description=__doc__)
-    parser.add_argument("mode", choices=("work", "کارکرد", "sum", "جمع", "ask", "guide", "convert", "تبدیل"),
-                        help="work: H:MM rows or start-end shifts, sum: H:MM + H:MM, ask: local Mini, guide: local docs, convert: 2 km to m")
+    parser.add_argument("mode", choices=("offline", "آفلاین", "work", "کارکرد", "sum", "جمع", "ask", "guide", "convert", "تبدیل"),
+                        help="offline: workday, units or Phoenix guide only, work: H:MM rows or start-end shifts, sum: H:MM + H:MM, ask: local Mini, guide: local docs, convert: 2 km to m")
     parser.add_argument("--run", type=Path, help="Trusted local Mini checkpoint for ask only")
     parser.add_argument("--confirm-experimental", action="store_true")
     parser.add_argument("--language", choices=("fa", "en", "code"), default="fa")

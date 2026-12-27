@@ -59,6 +59,36 @@ class VaultCodec {
 
 class VaultDestinationChanged implements Exception {}
 
+class VaultBusy implements Exception {}
+
+// The app writes on one isolate. POSIX byte locks alone do not exclude
+// another async operation in the same process.
+bool _committing = false;
+
+Future<void> withVaultCommit(File file, Future<void> Function() commit) async {
+  if (_committing || file.path.toLowerCase().endsWith('.phoenix-lock')) {
+    throw VaultBusy();
+  }
+  _committing = true;
+  try {
+    final sidecar = File('${file.path}.phoenix-lock');
+    if (await Link(sidecar.path).exists()) throw VaultBusy();
+    final handle = await sidecar.open(mode: FileMode.append);
+    try {
+      try {
+        await handle.lock(FileLock.exclusive, 0, 1);
+      } on FileSystemException {
+        throw VaultBusy();
+      }
+      await commit();
+    } finally {
+      await handle.close();
+    }
+  } finally {
+    _committing = false;
+  }
+}
+
 class LocalVaultFile {
   final File file;
   LocalVaultFile(this.file);
@@ -83,7 +113,7 @@ class LocalVaultFile {
   }
 
   Future<void> write(String encrypted, {bool Function()? active,
-      ({String? previous})? restoreGuard}) async {
+      ({String? previous})? versionGuard}) async {
     if (encrypted.isEmpty || encrypted.length > VaultCodec.maxBytes) {
       throw const FormatException('Invalid encrypted vault');
     }
@@ -92,12 +122,13 @@ class LocalVaultFile {
     final tmp = File('${staging.path}/vault.enc');
     try {
       await tmp.writeAsString(encrypted, flush: true);
-      // Compare after flushing the staged copy, as close to rename as possible.
-      if (restoreGuard != null && await _snapshot() != restoreGuard.previous) {
-        throw VaultDestinationChanged();
-      }
-      if (active != null && !active()) throw StateError('Vault locked');
-      await tmp.rename(file.path);
+      await withVaultCommit(file, () async {
+        if (versionGuard != null && await _snapshot() != versionGuard.previous) {
+          throw VaultDestinationChanged();
+        }
+        if (active != null && !active()) throw StateError('Vault locked');
+        await tmp.rename(file.path);
+      });
     } finally {
       try {
         await staging.delete(recursive: true);
@@ -150,6 +181,6 @@ Future<bool> restorePortable(LocalVaultFile target, String blob, String password
   if (active != null && !active()) return false;
   if (previous != null && !await confirm()) return false;
   if (active != null && !active()) return false;
-  await target.write(blob, active: active, restoreGuard: (previous: previous,));
+  await target.write(blob, active: active, versionGuard: (previous: previous,));
   return true;
 }

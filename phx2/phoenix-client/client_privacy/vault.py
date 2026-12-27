@@ -3,6 +3,8 @@ import hashlib
 import json
 import os
 import tempfile
+import threading
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +12,36 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from cryptography.hazmat.primitives import hashes
+
+
+class VaultConflict(Exception):
+    pass
+
+
+# POSIX record locks are process-scoped. Serialize our own short commit sections.
+_commit = threading.Lock()
+_unread = object()
+
+
+@contextmanager
+def vault_commit(path):
+    sidecar = path.with_name(path.name + ".phoenix-lock")
+    with _commit:
+        if sidecar.is_symlink() or path.name.lower().endswith(".phoenix-lock"):
+            raise VaultConflict
+        # Never truncate or unlink the sidecar. Closing releases byte zero.
+        with sidecar.open("a+b") as stream:
+            stream.seek(0)
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.lockf(stream, fcntl.LOCK_EX | fcntl.LOCK_NB, 1)
+            except OSError:
+                raise VaultConflict from None
+            yield
 
 
 class LocalPrivacyVault:
@@ -22,6 +54,7 @@ class LocalPrivacyVault:
     def __init__(self, passphrase: str, storage_path: str = "phoenix_vault.enc") -> None:
         if not isinstance(passphrase, str) or not passphrase.strip():
             raise ValueError("A nonempty vault passphrase is required")
+        self._loaded = _unread
         self.storage_path = Path(storage_path)
         self._passphrase = passphrase.encode("utf-8")
 
@@ -91,21 +124,40 @@ class LocalPrivacyVault:
                 temporary.write(blob)
                 temporary.flush()
                 os.fsync(temporary.fileno())
-            os.replace(temporary_path, self.storage_path)
+            with vault_commit(self.storage_path):
+                if self._loaded is not _unread:
+                    try:
+                        with self.storage_path.open("rb") as source:
+                            current = source.read(len(self._loaded or b"") + 1)
+                    except FileNotFoundError:
+                        current = None
+                    if current != self._loaded:
+                        raise VaultConflict
+                os.replace(temporary_path, self.storage_path)
+                self._loaded = blob.encode("ascii")
         finally:
             if temporary_path is not None and temporary_path.exists():
                 temporary_path.unlink()
 
     def load_local_state(self) -> dict[str, Any]:
+        return self._read_state(track=True)
+
+    def _read_state(self, *, track: bool) -> dict[str, Any]:
         try:
-            blob = self.storage_path.read_text(encoding="utf-8").strip()
+            raw = self.storage_path.read_bytes()
         except FileNotFoundError:
+            if track:
+                self._loaded = None
             return {}
         # An empty or corrupt existing vault is an error, not empty user state.
-        return self.decrypt_dict(blob)
+        state = self.decrypt_dict(raw.decode("utf-8").strip())
+        if track:
+            self._loaded = raw
+        return state
 
     def export_e2ee_backup(self) -> str:
-        return self.encrypt_dict(self.load_local_state())
+        # Exporting must not advance a different in-memory editing session.
+        return self.encrypt_dict(self._read_state(track=False))
 
     def import_e2ee_backup(self, encrypted_blob: str) -> dict[str, Any]:
         # Authenticate and decrypt the source first; a failed restore must never

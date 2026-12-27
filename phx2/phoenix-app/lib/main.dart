@@ -126,6 +126,10 @@ class _PhoenixHomeState extends State<PhoenixHome> with WidgetsBindingObserver {
     try {
       final message = await work();
       if (mounted) setState(() => status = message);
+    } on VaultBusy {
+      if (mounted) setState(() => status = 'خزانه در حال استفاده است. پیش از تلاش دوباره آخرین نسخه را بررسی کنید.');
+    } on VaultDestinationChanged {
+      if (mounted) setState(() => status = 'ذخیره متوقف شد. خزانه تغییر کرده است. آخرین نسخه را بررسی کنید.');
     } on ApiException catch (e) {
       if (mounted) setState(() => status = 'خطای سرور (${e.status})');
     } catch (_) {
@@ -200,7 +204,7 @@ class _PhoenixHomeState extends State<PhoenixHome> with WidgetsBindingObserver {
     state['updated_at'] = DateTime.now().toUtc().toIso8601String();
     final encrypted = await codec.encrypt(state, phrase.text);
     if (!current(id)) return locked;
-    await file.write(encrypted, active: () => current(id));
+    await file.write(encrypted, active: () => current(id), versionGuard: (previous: existing,));
     if (!current(id)) return locked;
     dirty = false;
     note.clear();
@@ -285,6 +289,8 @@ class _PhoenixHomeState extends State<PhoenixHome> with WidgetsBindingObserver {
       if (!ok) return cancelled;
       if (current(id)) note.clear();
       return 'خزانه بازیابی شد. برای خواندن، عبارت عبور را دوباره وارد کنید.';
+    } on VaultBusy {
+      rethrow;
     } on VaultDestinationChanged {
       return 'بازیابی متوقف شد. خزانه تغییر کرده است. پیش از تلاش دوباره آخرین نسخه را بررسی کنید.';
     } catch (_) {

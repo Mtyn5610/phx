@@ -10,6 +10,7 @@ import tempfile
 import warnings
 
 from client_privacy import LocalPrivacyVault
+from client_privacy.vault import vault_commit, VaultConflict
 
 LIMIT = 5 * 1024 * 1024
 
@@ -71,14 +72,13 @@ def transfer(source, dest, password, confirm):
             out.flush()
             os.fsync(out.fileno())
         tmp.chmod(0o600)
-        if exists:
-            # The interactive prompt can stay open indefinitely. Recheck after
-            # staging, without claiming atomic CAS against concurrent writers.
-            if _destination_version(dest) != approved_version:
-                raise DestinationChanged
-            os.replace(tmp, dest)
-        else:
-            os.link(tmp, dest)
+        with vault_commit(dest):
+            if exists:
+                if _destination_version(dest) != approved_version:
+                    raise DestinationChanged
+                os.replace(tmp, dest)
+            else:
+                os.link(tmp, dest)
     return True
 
 
@@ -100,6 +100,9 @@ def run(argv):
             return 1
         print("Encrypted v2 copy completed")
         return 0
+    except VaultConflict:
+        print("Vault busy or lock unavailable. Check the latest vault before retrying.")
+        return 2
     except DestinationChanged:
         print("Restore cancelled. Destination changed. Check the latest vault before retrying.")
         return 2

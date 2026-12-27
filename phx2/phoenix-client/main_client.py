@@ -24,6 +24,7 @@ if __name__ == "__main__" and sys.argv[1:2] == ["mini"]:
 from agent_core import LocalCodingSandbox, PhoenixClientAgent
 from agent_core.local_model import LocalModelClient, ModelUnavailable
 from agent_core.model_inventory import ModelInventory
+from client_privacy.vault import VaultConflict
 from client_privacy import LocalPrivacyVault, PhoenixLocalMemory
 
 
@@ -95,7 +96,11 @@ def main() -> None:
         if not prompt or len(prompt) > 2000:
             print("متن باید بین ۱ تا ۲۰۰۰ کاراکتر باشد.")
             continue
-        result = agent.handle_turn(prompt)
+        try:
+            result = agent.handle_turn(prompt)
+        except VaultConflict:
+            print("Vault busy or changed. Reopen the latest vault before retrying.")
+            raise SystemExit(2) from None
         print("فونیکس:", result.response_text)
 
 

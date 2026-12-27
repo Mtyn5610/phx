@@ -75,10 +75,16 @@ Future<void> main(List<String> args) async {
   }
   if (!wrongRejected || await target.read() != newer) throw StateError('wrong password');
   try {
-    await target.write(other, restoreGuard: (previous: null,));
+    await target.write(other, versionGuard: (previous: null,));
     throw StateError('new destination overwritten');
   } on VaultDestinationChanged {
     if (await second.read() != newer) throw StateError('new file lost');
+  }
+  try {
+    await target.write(other, versionGuard: (previous: source,));
+    throw StateError('stale save accepted');
+  } on VaultDestinationChanged {
+    if (await second.read() != newer) throw StateError('lost concurrent edit');
   }
   print('Dart control overwrote concurrent save; guarded restore preserved it');
   if (!await restorePortable(target, other, password, () async => true)) throw StateError('replace');

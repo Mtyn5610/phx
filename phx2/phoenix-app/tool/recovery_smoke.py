@@ -10,6 +10,9 @@ import subprocess
 client = Path(__file__).resolve().parents[2] / "phoenix-client"
 sys.path.insert(0, str(client))
 from client_privacy import LocalPrivacyVault
+from client_privacy.vault import VaultConflict, vault_commit
+from recovery import transfer
+from unittest.mock import patch
 
 password = "synthetic فقط"
 state = {"history": [{"role": "user", "content": "نمونه"}], "facts": [], "preferences": {}}
@@ -79,6 +82,39 @@ with TemporaryDirectory() as tmp:
     cli("restore", fresh, backup, expected=2, confirm="RESTORE", before_confirm=concurrent_save)
     assert LocalPrivacyVault(password, fresh).load_local_state() == newer
     print("Preserved concurrent save during confirmation")
+    stale = LocalPrivacyVault(password, fresh)
+    assert stale.load_local_state() == newer
+    with vault_commit(fresh):
+        cli("restore", fresh, backup, expected=2, confirm="RESTORE")
+    assert stale.load_local_state() == newer
+
+    # A second process attempts a real save *after* the last version check.
+    replace = os.replace
+    def interleave(src, dest):
+        subprocess.run([sys.executable, "-B", "-c", """
+import sys
+from client_privacy.vault import LocalPrivacyVault, VaultConflict
+vault = LocalPrivacyVault('synthetic فقط', sys.argv[1])
+vault.load_local_state()
+try:
+    vault.save_local_state({'history': []})
+except VaultConflict:
+    sys.exit(0)
+sys.exit(1)
+""", str(dest)], cwd=client, timeout=15, check=True)
+        replace(src, dest)
+
+    with patch.object(os, "replace", interleave):
+        assert transfer(backup, fresh, password, lambda: True)
+    assert fresh.read_bytes() == backup.read_bytes()
+    stale.export_e2ee_backup()
+    try:
+        stale.save_local_state(newer)
+        raise AssertionError("stale save succeeded")
+    except VaultConflict:
+        pass
+    assert fresh.read_bytes() == backup.read_bytes()
+    print("Contended CLI restore, check-to-rename save and stale save rejected")
     before = fresh.read_bytes()
     for invalid in (backup.read_bytes()[:-4], b"A" * (5242880 + 1)):
         backup.write_bytes(invalid)

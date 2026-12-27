@@ -28,10 +28,10 @@ def check(cmd, expected):
 
 
 def probe(folder):
-    path = Path(folder) / "synthetic.enc.lock"
+    path = Path(folder) / "synthetic.enc.phoenix-lock"
     cmd = ([sys.executable, __file__] if "--python-only" in sys.argv else
            [shutil.which("dart"), str(Path(__file__).with_suffix(".dart"))])
-    cmd.append(str(path))
+    cmd.append(str(path) if "--python-only" in sys.argv else str(path.with_suffix("")))
     check(cmd, "held")
     with hold(path):
         check(cmd, "busy")

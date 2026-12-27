@@ -1,5 +1,7 @@
 # Phoenix native client (step 12)
 
+[تبدیل واحد آفلاین](UNITS_FA.md)
+
 [نصب و چک‌لیست آلفای خصوصی Windows و Android](ALPHA_FA.md)
 
 [راهنمای محلی فارسی و انگلیسی](GUIDE_FA.md)

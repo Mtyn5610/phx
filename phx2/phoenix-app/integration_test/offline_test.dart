@@ -38,6 +38,12 @@ void main() {
     expect(find.text('7:45'), findsNothing);
     debugPrint('OFFLINE_TIME 7:45 overlap-row-2 OK');
     await back();
+    await tap(find.text('تبدیل واحد / Units'));
+    await tester.enterText(find.byType(TextField), '۲٫۵ کیلومتر به متر');
+    await tap(find.text('تبدیل / Convert'));
+    expect(find.text('2500 m'), findsOneWidget);
+    debugPrint('OFFLINE_UNITS OK');
+    await back();
     await tap(find.text('راهنمای محلی'));
     await tester.enterText(find.byType(TextField), 'کارکرد روزانه');
     await tester.pumpAndSettle();

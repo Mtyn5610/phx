@@ -38,6 +38,18 @@ class ClientSkills(unittest.TestCase):
                         expected["rows"] = rest[0]
                 self.assertEqual(self.invoke(mode, text), expected)
 
+    def test_unit_contract(self):
+        path = CLIENT.parents[1] / "phoenix-app/test/unit_cases.json"
+        for text, expected in json.loads(path.read_text(encoding="utf-8")):
+            with self.subTest(text=text):
+                result = self.invoke("convert", text)
+                if expected is None:
+                    self.assertEqual(result["error"], "invalid_conversion")
+                else:
+                    self.assertEqual(result, dict(source="deterministic", skill="units", answer=expected))
+        self.assertEqual(self.invoke("تبدیل", "۲ متر به فوت")["answer"], "6.56168 ft")
+        self.assertIsNone(self.invoke("convert", " " * 160 + "1 m to cm")["answer"])
+
     def test_shifts(self):
         self.assertEqual(self.invoke("کارکرد", "\ufeff۰۸:۳۰ تا ۱۲:۰۰\r\n13:00 to 17:15\r\n"),
                          dict(source="deterministic", skill="workday", rows=2, answer="7:45"))

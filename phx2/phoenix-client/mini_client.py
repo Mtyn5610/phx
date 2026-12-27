@@ -64,6 +64,11 @@ def request(args, raw):
     if args.mode == "guide":
         from local_guide import lookup
         return lookup(text)
+    if args.mode in ("convert", "تبدیل"):
+        from units import convert
+        answer = convert(text)
+        return (dict(source="deterministic", skill="units", answer=answer)
+                if answer else unavailable("invalid_conversion"))
     if not text:
         return unavailable("empty_input")
     if args.mode in ("work", "کارکرد"):
@@ -102,8 +107,8 @@ def read_input():
 
 def run(argv):
     parser = argparse.ArgumentParser(prog="main_client.py mini", description=__doc__)
-    parser.add_argument("mode", choices=("work", "کارکرد", "sum", "جمع", "ask", "guide"),
-                        help="work: H:MM rows or start-end shifts, sum: H:MM + H:MM, ask: local Mini, guide: local docs")
+    parser.add_argument("mode", choices=("work", "کارکرد", "sum", "جمع", "ask", "guide", "convert", "تبدیل"),
+                        help="work: H:MM rows or start-end shifts, sum: H:MM + H:MM, ask: local Mini, guide: local docs, convert: 2 km to m")
     parser.add_argument("--run", type=Path, help="Trusted local Mini checkpoint for ask only")
     parser.add_argument("--confirm-experimental", action="store_true")
     parser.add_argument("--language", choices=("fa", "en", "code"), default="fa")

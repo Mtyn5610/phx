@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:phoenix_app/main.dart';
 
-class _Offline extends HttpOverrides {
+class OfflineGuard extends HttpOverrides {
   int attempts = 0;
 
   @override
@@ -17,7 +17,7 @@ void main() {
   testWidgets('compact cold start exposes only local fields until opt-in', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 560));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final offline = _Offline();
+    final offline = OfflineGuard();
     await HttpOverrides.runWithHttpOverrides(() async {
       await tester.pumpWidget(const PhoenixApp());
       expect(find.text('فونیکس | Phoenix'), findsOneWidget);

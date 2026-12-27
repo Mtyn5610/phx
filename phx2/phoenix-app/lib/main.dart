@@ -7,6 +7,7 @@ import 'phoenix_api.dart';
 import 'phoenix_theme.dart';
 import 'vault.dart';
 import 'time_page.dart';
+import 'unit_page.dart';
 import 'guide_page.dart';
 import 'signup_page.dart';
 import 'mini_page.dart';
@@ -292,6 +293,8 @@ class _PhoenixHomeState extends State<PhoenixHome> {
         ),
         OutlinedButton.icon(icon: const Icon(Icons.help_outline), label: const Text('راهنمای محلی'),
           onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const GuidePage()))),
+        OutlinedButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const UnitPage())),
+          child: const Text('تبدیل واحد / Units')),
         section('خزانه شخصی رمزنگاری‌شده', [
           const Text('عبارت عبور را جدا نگه دارید. بدون آن بازیابی ممکن نیست.'),
           field(phrase,'عبارت عبور مستقل خزانه',secret:true), field(note,'یادداشت محلی',lines:3),

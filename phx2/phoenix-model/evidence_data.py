@@ -128,6 +128,12 @@ def export(rows, dest):
         folder.rename(dest)
 
 
+def reveal(row):
+    print("Draft comparison / مقایسه", fingerprint(row))
+    print(json.dumps({k: row[k] for k in ("label", "answer", "spans", "rationale", "review")},
+                     ensure_ascii=False, indent=2))
+
+
 def review(rows, identifier):
     row = next((r for r in rows if r["id"] == identifier and r["split"] in ("train", "dev")), None)
     require(row is not None, "unknown or restricted record")
@@ -139,9 +145,7 @@ def review(rows, identifier):
     except (EOFError, KeyboardInterrupt):
         raise ValueError("review cancelled") from None
     require(response.strip(), "response required")
-    print("Draft comparison / مقایسه", fingerprint(row))
-    print(json.dumps({k: row[k] for k in ("label", "answer", "spans", "rationale", "review")},
-                     ensure_ascii=False, indent=2))
+    reveal(row)
 
 
 def main():

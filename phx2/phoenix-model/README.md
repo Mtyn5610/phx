@@ -1,4 +1,5 @@
 # Phoenix scratch model research
+[بازبینی مستقل در دسته‌های چهارتایی](EVIDENCE_DATA_FA.md)
 
 [راهنمای Phoenix Mini، ذخیره و ادامه آموزش، ارزیابی و خروجی ۸ بیتی](MINI_FA.md)
 

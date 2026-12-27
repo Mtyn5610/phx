@@ -15,7 +15,7 @@ password = "synthetic فقط"
 state = {"history": [{"role": "user", "content": "نمونه"}], "facts": [], "preferences": {}}
 
 
-def cli(action, vault, backup, key=password, expected=0, confirm=None):
+def cli(action, vault, backup, key=password, expected=0, confirm=None, before_confirm=None):
     pid, fd = pty.fork()
     if pid == 0:
         os.execv(sys.executable, [sys.executable, str(client / "main_client.py"),
@@ -28,6 +28,8 @@ def cli(action, vault, backup, key=password, expected=0, confirm=None):
             while prompt not in transcript:
                 assert select.select([fd], [], [], 10)[0]
                 transcript += os.read(fd, 4096)
+            if prompt == b"RESTORE: " and before_confirm:
+                before_confirm()
             os.write(fd, (reply + "\n").encode())
         while select.select([fd], [], [], 10)[0]:
             try:
@@ -69,6 +71,15 @@ with TemporaryDirectory() as tmp:
     cli("restore", fresh, backup, expected=1, confirm="no")
     assert fresh.read_bytes() == before
     cli("restore", fresh, backup, confirm="RESTORE")
+    # Another session saves after the confirmation prompt has been displayed.
+    newer = {**state, "preferences": {"language": "fa"}}
+    def concurrent_save():
+        LocalPrivacyVault(password, fresh).save_local_state(newer)
+
+    cli("restore", fresh, backup, expected=2, confirm="RESTORE", before_confirm=concurrent_save)
+    assert LocalPrivacyVault(password, fresh).load_local_state() == newer
+    print("Preserved concurrent save during confirmation")
+    before = fresh.read_bytes()
     for invalid in (backup.read_bytes()[:-4], b"A" * (5242880 + 1)):
         backup.write_bytes(invalid)
         cli("restore", fresh, backup, expected=2)

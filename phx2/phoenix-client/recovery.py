@@ -5,12 +5,24 @@ import getpass
 import json
 import os
 from pathlib import Path
+import stat
 import tempfile
 import warnings
 
 from client_privacy import LocalPrivacyVault
 
 LIMIT = 5 * 1024 * 1024
+
+
+class DestinationChanged(Exception):
+    pass
+
+
+def _destination_version(path):
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
 def transfer(source, dest, password, confirm):
@@ -47,8 +59,10 @@ def transfer(source, dest, password, confirm):
     exists = dest.exists()
     if exists and (source.samefile(dest) or not dest.is_file() or confirm is None):
         raise ValueError
-    if exists and not confirm():
-        return False
+    if exists:
+        approved_version = _destination_version(dest)
+        if not confirm():
+            return False
     dest.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent) as folder:
         tmp = Path(folder) / "vault"
@@ -58,6 +72,10 @@ def transfer(source, dest, password, confirm):
             os.fsync(out.fileno())
         tmp.chmod(0o600)
         if exists:
+            # The interactive prompt can stay open indefinitely. Recheck after
+            # staging, without claiming atomic CAS against concurrent writers.
+            if _destination_version(dest) != approved_version:
+                raise DestinationChanged
             os.replace(tmp, dest)
         else:
             os.link(tmp, dest)
@@ -82,6 +100,9 @@ def run(argv):
             return 1
         print("Encrypted v2 copy completed")
         return 0
+    except DestinationChanged:
+        print("Restore cancelled. Destination changed. Check the latest vault before retrying.")
+        return 2
     except (Exception, KeyboardInterrupt):
         print("Cancelled or invalid file, passphrase or destination")
         return 2

@@ -57,6 +57,8 @@ class VaultCodec {
   }
 }
 
+class VaultDestinationChanged implements Exception {}
+
 class LocalVaultFile {
   final File file;
   LocalVaultFile(this.file);
@@ -65,10 +67,23 @@ class LocalVaultFile {
     if (!await file.exists()) return null;
     final size = await file.length();
     if (size == 0 || size > VaultCodec.maxBytes) throw const FormatException('Invalid vault file');
-    return ascii.decode(await file.openRead(0, size).expand((chunk) => chunk).toList());
+    final content = await file.openRead(0, size).transform(ascii.decoder).join();
+    if (content.length != size) throw const FormatException('Incomplete vault');
+    return content;
   }
 
-  Future<void> write(String encrypted, {bool Function()? active}) async {
+  // Absence is a version too. Do not follow a link during restore.
+  Future<String?> _snapshot() async {
+    final type = await FileSystemEntity.type(file.path, followLinks: false);
+    if (type == FileSystemEntityType.notFound) return null;
+    if (type != FileSystemEntityType.file) throw VaultDestinationChanged();
+    final content = await read();
+    if (content == null) throw VaultDestinationChanged();
+    return content;
+  }
+
+  Future<void> write(String encrypted, {bool Function()? active,
+      ({String? previous})? restoreGuard}) async {
     if (encrypted.isEmpty || encrypted.length > VaultCodec.maxBytes) {
       throw const FormatException('Invalid encrypted vault');
     }
@@ -77,6 +92,10 @@ class LocalVaultFile {
     final tmp = File('${staging.path}/vault.enc');
     try {
       await tmp.writeAsString(encrypted, flush: true);
+      // Compare after flushing the staged copy, as close to rename as possible.
+      if (restoreGuard != null && await _snapshot() != restoreGuard.previous) {
+        throw VaultDestinationChanged();
+      }
       if (active != null && !active()) throw StateError('Vault locked');
       await tmp.rename(file.path);
     } finally {
@@ -127,10 +146,10 @@ void validateRecoveryState(Map<String, dynamic> state) {
 Future<bool> restorePortable(LocalVaultFile target, String blob, String password,
     Future<bool> Function() confirm, {bool Function()? active}) async {
   await verifyPortable(blob, password);
-  final exists = await target.file.exists();
+  final previous = await target._snapshot();
   if (active != null && !active()) return false;
-  if (exists && !await confirm()) return false;
+  if (previous != null && !await confirm()) return false;
   if (active != null && !active()) return false;
-  await target.write(blob, active: active);
+  await target.write(blob, active: active, restoreGuard: (previous: previous,));
   return true;
 }

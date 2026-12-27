@@ -285,6 +285,8 @@ class _PhoenixHomeState extends State<PhoenixHome> with WidgetsBindingObserver {
       if (!ok) return cancelled;
       if (current(id)) note.clear();
       return 'خزانه بازیابی شد. برای خواندن، عبارت عبور را دوباره وارد کنید.';
+    } on VaultDestinationChanged {
+      return 'بازیابی متوقف شد. خزانه تغییر کرده است. پیش از تلاش دوباره آخرین نسخه را بررسی کنید.';
     } catch (_) {
       return 'عملیات فایل ناموفق بود. عبارت، فایل v2 و مسیر را بررسی کنید. خروجی باید فایل تازه باشد.';
     }

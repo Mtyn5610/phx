@@ -46,5 +46,40 @@ Future<void> main(List<String> args) async {
     }
     if (!failed || await target.read() != source) throw StateError('preservation');
   }
+  final second = LocalVaultFile(File(target.file.path));
+  final newer = await codec.encrypt({
+    ...state, 'preferences': {'language': 'fa'},
+  }, password);
+  Future<bool> saveDuringConfirmation() async {
+    await second.write(newer);
+    return true;
+  }
+
+  // Control: the old unconditional write after consent loses the second save.
+  if (await saveDuringConfirmation()) await target.write(other);
+  if (await second.read() != other) throw StateError('control');
+  await target.write(source);
+  try {
+    await restorePortable(target, other, password, saveDuringConfirmation);
+    throw StateError('stale restore accepted');
+  } on VaultDestinationChanged {
+    if (await second.read() != newer) throw StateError('newer save lost');
+  }
+  if (await restorePortable(target, other, password, deny) ||
+      await second.read() != newer) throw StateError('cancel lost newer save');
+  var wrongRejected = false;
+  try {
+    await restorePortable(target, other, 'wrong', () async => true);
+  } catch (_) {
+    wrongRejected = true;
+  }
+  if (!wrongRejected || await target.read() != newer) throw StateError('wrong password');
+  try {
+    await target.write(other, restoreGuard: (previous: null,));
+    throw StateError('new destination overwritten');
+  } on VaultDestinationChanged {
+    if (await second.read() != newer) throw StateError('new file lost');
+  }
+  print('Dart control overwrote concurrent save; guarded restore preserved it');
   if (!await restorePortable(target, other, password, () async => true)) throw StateError('replace');
 }

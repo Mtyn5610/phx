@@ -11,6 +11,8 @@ import unicodedata
 from prepare_v4 import key
 
 VERSION = "evidence-v1"
+# Explicit whole-reply abstention used by the existing brief-answer instruction.
+ABSTAIN = {"fa": "نامشخص", "en": "unknown"}
 COUNTS = {"supported": 1, "insufficient": 0, "conflict": 2, "negation": 1}
 FIELDS = set("schema id author origin topic group split language passage question label answer rationale spans review".split())
 UNSAFE = re.compile(r"@|://|www\.|(?:\d[ .()+-]*){7}|[\w-]{32,}|password|secret|api[_ -]?key|bearer|token|گذرواژه|رمز", re.I)
@@ -114,10 +116,11 @@ def export(rows, dest):
     require(not dest.exists() and not dest.is_symlink(), "choose a fresh directory")
     data = bytearray()
     for r in train:
-        fallback = "اطلاعات کافی نیست" if r["language"] == "fa" else "Insufficient information"
+        fallback = ABSTAIN[r["language"]]
         data.extend(canonical({"language": r["language"], "family": r["group"],
                                "turns": [r["passage"] + "\n" + r["question"], r["answer"] or fallback]}) + b"\n")
-    manifest = {"schema": VERSION, "train_source_sha256": digest(train),
+    manifest = {"schema": VERSION, "target_format": "short-answer-v2",
+                "train_source_sha256": digest(train),
                 "families": {r["group"]: "train" for r in train},
                 "files": {"train": {"examples": len(train), "sha256": sha256(data).hexdigest()}}}
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:

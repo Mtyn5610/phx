@@ -87,6 +87,23 @@ class Evidence(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, reason):
                     ev.audit(self.source)
 
+    def test_refusal_export_contract(self):
+        for lang, expected in (("en", "unknown"), ("fa", "نامشخص")):
+            with self.subTest(lang=lang):
+                row = dict(fixture(), label="insufficient", spans=[], answer=None,
+                           question="What is the speed?", rationale="Speed is absent.")
+                if lang == "fa":
+                    row.update(language=lang, passage="دیسک می‌چرخد.",
+                               question="سرعت چقدر است؟", rationale="سرعت نیامده است.")
+                row["review"] = dict(status="approved", reviewer="mock-peer",
+                                     original_public_safe=True, sha256=ev.fingerprint(row))
+                self.write(row)
+                self.cli(lang)
+                dest = self.source.parent / lang
+                self.assertEqual(json.loads((dest / "train.jsonl").read_bytes())["turns"][-1], expected)
+                self.assertEqual(json.loads((dest / "manifest.json").read_bytes())["target_format"],
+                                 "short-answer-v2")
+
     def test_mock_review_only_in_temp(self):
         row = fixture()
         row["review"] = dict(status="approved", reviewer="mock-peer", original_public_safe=True,

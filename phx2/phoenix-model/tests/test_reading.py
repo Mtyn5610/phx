@@ -48,6 +48,15 @@ class Reading(unittest.TestCase):
                 for y in right:
                     self.assertLess(len(x&y)/len(x|y),.6)
 
+    def test_exported_abstention_is_explicit_and_complete(self):
+        from evidence_data import ABSTAIN
+        for lang, text in ABSTAIN.items():
+            reply = dict(answer=text, status="complete")
+            self.assertTrue(grade(lang, "?", reply)["abstain"])
+            self.assertTrue(grade(lang, "7", reply)["false_refusal"])
+            for status in ("incomplete", "invalid"):
+                self.assertFalse(grade(lang, "?", dict(reply, status=status))["abstain"])
+
     def test_scoring(self):
         def mark(key,text):
             return grade("en",key,dict(answer=text,status="complete" if text else "invalid"))

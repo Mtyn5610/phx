@@ -3,6 +3,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:phoenix_app/build_identity.dart';
 import 'package:phoenix_app/main.dart' as app;
 import 'package:phoenix_app/mini_page.dart';
 import '../test/mini_fixture.dart';
@@ -24,6 +25,14 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await tap(find.byTooltip('درباره / About'));
+    expect(tester.widget<SelectableText>(find.byType(SelectableText)).data, displayRevision(sourceRevision));
+    if (Platform.isWindows && Platform.environment['GITHUB_ACTIONS'] == 'true') {
+      expect(sourceRevision, Platform.environment['EXPECTED_SOURCE']);
+      expect(displayRevision(sourceRevision), isNot(development));
+      debugPrint('OFFLINE_BUILD $sourceRevision');
+    }
+    await tap(find.text('بستن / Close'));
     await tap(find.text('پرسش آفلاین / Offline'));
     await tester.enterText(find.byType(TextField), '۳٫۵ ساعت به دقیقه');
     await tap(find.text('بررسی / Check'));

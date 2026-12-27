@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'phoenix_api.dart';
 import 'phoenix_theme.dart';
 import 'vault.dart';
+import 'build_identity.dart';
 import 'time_page.dart';
 import 'offline_page.dart';
 import 'unit_page.dart';
@@ -370,6 +371,8 @@ class _PhoenixHomeState extends State<PhoenixHome> with WidgetsBindingObserver {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('فونیکس | Phoenix'),
+      actions: [IconButton(tooltip: 'درباره / About', icon: const Icon(Icons.info_outline),
+        onPressed: () => showDialog<void>(context: context, builder: (_) => const BuildIdentity()))],
       bottom: const PreferredSize(
         preferredSize: Size.fromHeight(3),
         child: SizedBox(height: 3, width: double.infinity,

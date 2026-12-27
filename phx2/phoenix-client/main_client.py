@@ -3,6 +3,15 @@ import sys
 from getpass import getpass
 from pathlib import Path
 
+# A source checkout has no verified revision unless stamped by native CI.
+if __name__ == "__main__" and sys.argv[1:] == ["--version"]:
+    import re
+    revision = ""
+    if not re.fullmatch("[0-9a-f]{40}", revision) or revision == "0" * 40:
+        revision = "unknown-development"
+    print("Phoenix CLI", revision)
+    raise SystemExit(0)
+
 if __name__ == "__main__" and sys.argv[1:2] == ["backup"]:
     from recovery import run
     raise SystemExit(run(sys.argv[2:]))

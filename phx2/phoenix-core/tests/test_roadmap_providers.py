@@ -185,3 +185,34 @@ def test_market_chat_never_delegates_detected_requests_to_model():
         assert not result.plan.ready_to_execute and not result.plan.steps
     model.complete.assert_not_called()
     assert agent.reasoning_engine.detect_intent("Write a newsletter") == "general_assistant"
+
+
+@pytest.mark.parametrize("kind", ["image", "video"])
+def test_media_bounds_original_prompt_before_disclosure(kind):
+    from media import MediaPipeline
+
+    generator, policy, reviewer = AsyncMock(), AsyncMock(), AsyncMock()
+    pipeline = MediaPipeline(image_gen=generator, video_gen=generator,
+                             policy=policy, moderator=reviewer)
+    create = getattr(pipeline, f"create_{kind}")
+    generate = getattr(generator, f"generate_{kind}")
+    policy.authorize_media.return_value = True
+    generate.return_value = b"non-media sentinel"
+    reviewer.allow.return_value = False
+
+    async def scenario():
+        for invalid in ("ok" + " " * 10000, "\u2003" + "س" * 2000, " x ", b"ok"):
+            with pytest.raises(ValueError, match="^Invalid media prompt$"):
+                await create(invalid, consent=True)
+        policy.authorize_media.assert_not_awaited()
+        generate.assert_not_awaited()
+        reviewer.allow.assert_not_awaited()
+
+        boundary = " " + "س" * 1998 + "\t"
+        with pytest.raises(PermissionError, match="did not pass review"):
+            await create(boundary, consent=True)
+        assert policy.authorize_media.await_args.args[:2] == (boundary, kind)
+        assert generate.await_args.kwargs["prompt"] == boundary
+        reviewer.allow.assert_awaited_once_with(kind, b"non-media sentinel")
+
+    asyncio.run(scenario())

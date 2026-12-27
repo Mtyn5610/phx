@@ -87,7 +87,8 @@ class MediaPipeline:
             raise PermissionError("External processing requires explicit consent")
         if not self.policy or not self.moderator:
             raise RuntimeError("Authorization and output review providers are required")
-        if not 2 <= len(prompt.strip()) <= 2000:
+        # Bound the exact text shared with both providers before even stripping it.
+        if type(prompt) is not str or len(prompt) > 2000 or len(prompt.strip()) < 2:
             raise ValueError("Invalid media prompt")
         if await self.policy.authorize_media(prompt, kind, size) is not True:
             raise PermissionError("Media request denied")

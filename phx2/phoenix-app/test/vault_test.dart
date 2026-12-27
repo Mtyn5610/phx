@@ -2,6 +2,13 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:phoenix_app/vault.dart';
 
+void checkCommitFiles(Directory directory, File target) {
+  final lock = File('${target.path}.phoenix-lock');
+  expect(lock.lengthSync(), 0);
+  expect(directory.listSync().map((entry) => entry.path),
+      unorderedEquals([target.path, lock.path]));
+}
+
 void main() {
   test('decrypts Python v2 fixture and rejects wrong passphrase', () async {
     // Synthetic fixture encrypted using Python AESGCM + PBKDF2, no user data.
@@ -24,7 +31,7 @@ void main() {
       final target = LocalVaultFile(File(occupied.path));
       await expectLater(target.write('synthetic-envelope'), throwsA(isA<FileSystemException>()));
       expect(await marker.readAsString(), 'existing');
-      expect(dir.listSync().length, 1);
+      checkCommitFiles(dir, target.file);
     } finally {
       await dir.delete(recursive: true);
     }
@@ -37,7 +44,7 @@ void main() {
       expect(await vault.read(), isNull);
       await vault.write('synthetic-encrypted-envelope');
       expect(await vault.read(), 'synthetic-encrypted-envelope');
-      expect(dir.listSync().length, 1);
+      checkCommitFiles(dir, vault.file);
     } finally { await dir.delete(recursive:true); }
   });
 }

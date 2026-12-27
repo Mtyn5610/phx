@@ -26,15 +26,17 @@ try {
         $engine = "$root\System32\Speech\Engines\TTS\MSTTSEngine.dll"
         if ($dll -ne $engine -or ![IO.File]::Exists($engine)) { continue }
         $stage = 8
-        $valid = $true
-        foreach ($field in @('VoicePath','LangDataPath')) {
-            $file = [Environment]::ExpandEnvironmentVariables([string]$token.GetValue($field))
-            $prefix = [regex]::Escape("$root\Speech\Engines\TTS\en-US\")
-            if ($file -notmatch ("^" + $prefix + '[a-z0-9_.-]+$') -or ![IO.File]::Exists($file)) {
-                $valid = $false
-            }
+        # VoicePath can identify a family of files rather than one file.
+        # Only probe fixed Windows directories and the two exact Microsoft stems.
+        $stem = if ($person -eq 'David') { 'M1033David' } else { 'F1033Zira' }
+        $file = [Environment]::ExpandEnvironmentVariables([string]$token.GetValue('VoicePath'))
+        $lang = [Environment]::ExpandEnvironmentVariables([string]$token.GetValue('LangDataPath'))
+        foreach ($dir in @("$root\Speech\Engines\TTS\en-US", "$root\Speech_OneCore\Engines\TTS\en-US")) {
+            if ($file -ne "$dir\$stem" -or $lang -ne "$dir\MSTTSLocEnUS.dat") { continue }
+            if (![IO.File]::Exists($lang)) { continue }
+            $files = [IO.Directory]::GetFiles($dir, "$stem*")
+            if ($files.Length -gt 0) { $allowed[$name] = $id }
         }
-        if ($valid) { $allowed[$name] = $id }
     }
     if ($allowed.Count -eq 0) { exit $stage }
     Add-Type -AssemblyName System.Speech

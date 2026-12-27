@@ -151,3 +151,37 @@ def test_api_flow_claim_message_and_backup_mock():
         assert (await api.upload_backup({"encrypted_blob":"test-only"}))["status"] == "ok"
     asyncio.run(scenario())
     assert len(seen) == 3
+
+
+def test_offline_market_chat_without_observations(monkeypatch, tmp_path, capsys):
+    import main_client
+
+    def unexpected_network(*args, **kwargs):
+        pytest.fail("Offline chat attempted HTTP")
+
+    monkeypatch.setattr(httpx.Client, "send", unexpected_network)
+    monkeypatch.setattr(httpx.AsyncClient, "send", unexpected_network)
+    monkeypatch.setattr("sys.argv", ["main_client.py", "--vault", str(tmp_path / "test.enc")])
+    monkeypatch.setattr(main_client, "getpass", lambda _: "synthetic-only-for-testing")
+    prompts = iter(["بازار امروز", "آخرین اخبار", "Latest news?", "Crypto market", "/exit"])
+    monkeypatch.setattr("builtins.input", lambda _: next(prompts))
+    main_client.main()
+    output = capsys.readouterr().out
+    assert output.count("داده‌ای دریافت نشد") == 2
+    assert output.count("No data was fetched") == 2
+    assert "جمع‌آوری داده‌های لحظه‌ای" not in output
+
+
+def test_market_chat_never_delegates_detected_requests_to_model():
+    from agent_core.agent_session import PhoenixClientAgent
+
+    model = Mock()
+    memory = Mock()
+    memory.get_all_preferences.return_value = {}
+    agent = PhoenixClientAgent(memory, local_model=model)
+    for prompt in ("قیمت بیت‌کوین", "Today's headlines", "Bitcoin price?", "اخبار امروز"):
+        result = agent.handle_turn(prompt)
+        assert result.plan.intent == "market_research"
+        assert not result.plan.ready_to_execute and not result.plan.steps
+    model.complete.assert_not_called()
+    assert agent.reasoning_engine.detect_intent("Write a newsletter") == "general_assistant"

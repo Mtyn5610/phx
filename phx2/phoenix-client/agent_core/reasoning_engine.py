@@ -35,7 +35,8 @@ class MultiStepReasoningEngine:
             return "fitness_planning"
         if any(k in text for k in ["کد", "پایتون", "باگ", "اسکریپت", "api", "code", "python", "debug"]):
             return "coding_and_analysis"
-        if any(k in text for k in ["بازار", "بیت کوین", "طلا", "ارز", "خبر", "تحلیل بازار", "market", "crypto"]):
+        if (any(k in text for k in ("بازار", "بیت کوین", "بیت‌کوین", "بیتکوین", "طلا", "ارز", "خبر", "اخبار"))
+                or re.search(r"\b(?:markets?|crypto(?:currency|currencies)?|bitcoin|news|headlines?)\b", text)):
             return "market_research"
         return "general_assistant"
 
@@ -95,11 +96,9 @@ class MultiStepReasoningEngine:
             return ReasoningPlan(intent=intent, missing_fields=[], questions=[], steps=steps, ready_to_execute=True)
 
         if intent == "market_research":
-            steps = [
-                "جمع‌آوری داده‌های لحظه‌ای بازار و اخبار مرتبط",
-                "بررسی روندها و ارائه جمع‌بندی تحلیلی",
-            ]
-            return ReasoningPlan(intent=intent, missing_fields=[], questions=[], steps=steps, ready_to_execute=True)
+            # This chat has no connected observation source. Never suggest a live fetch.
+            return ReasoningPlan(intent=intent, missing_fields=[], questions=[],
+                                 steps=[], ready_to_execute=False)
 
         return ReasoningPlan(
             intent=intent,
@@ -112,6 +111,16 @@ class MultiStepReasoningEngine:
     def build_response(self, prompt: str, user_preferences: dict[str, Any]) -> AgentTurnResult:
         plan = self.plan_turn(prompt, user_preferences)
         memory_updates: dict[str, Any] = {}
+
+        if plan.intent == "market_research":
+            message = (
+                "در این گفت‌وگوی آفلاین منبع بازار یا خبر وصل نیست. "
+                "داده‌ای دریافت نشد و نمی‌توانم قیمت یا خبر روز را تأیید کنم."
+                if re.search(r"[آ-ی]", prompt) else
+                "No market or news source is connected to this offline chat. "
+                "No data was fetched. I cannot verify current prices or headlines."
+            )
+            return AgentTurnResult(message, plan)
 
         if plan.intent == "fitness_planning":
             profile = self._extract_known_fitness_info(prompt, user_preferences)

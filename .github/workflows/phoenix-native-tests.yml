@@ -102,6 +102,20 @@ jobs:
           compiler=$(find "$ANDROID_HOME/ndk" -name x86_64-linux-android24-clang++ | sort -V | tail -1)
           "$compiler" -std=c++17 -O2 -static tool/ndk/smoke.cpp ../phoenix-model/native/bridge.cpp -o "$RUNNER_TEMP/mini-probe"
           timeout 10 "$RUNNER_TEMP/mini-probe"
+      - name: Silent local Windows speech diagnostic (synthetic only)
+        if: matrix.target == 'windows'
+        timeout-minutes: 2
+        working-directory: phx2/phoenix-client
+        shell: pwsh
+        run: |
+          python -B -S -m media.windows_voice
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python -B -S -m media.windows_voice --smoke "Microsoft David Desktop" --consent
+          if ($LASTEXITCODE -eq 3) {
+            Write-Output "::notice::No verified David Desktop en-US. Speech smoke skipped."
+            exit 0
+          }
+          exit $LASTEXITCODE
       - name: Exercise packaged Windows DLL
         if: matrix.target == 'windows'
         run: |

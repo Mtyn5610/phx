@@ -6,7 +6,9 @@
 
 ## وضعیت فعلی دوازده مرحله
 
-مبنای این جمع‌بندی [کد 92298ad](https://github.com/Mtyn5610/phx/commit/92298ad17e427671a3f812c4382a6d742ec25c29) است. [Core](https://github.com/Mtyn5610/phx/actions/runs/52041068615) در اجرای اصلی ۱۸۰ قبولی و ۱۳ مورد اجرا‌نشده و در PostgreSQL جداگانه ۱۲ قبولی داشت. [مدل](https://github.com/Mtyn5610/phx/actions/runs/52041068601) و [کلاینت](https://github.com/Mtyn5610/phx/actions/runs/52041068618) نیز در CI موفق شدند. شناسهٔ کامیت مستندات بعدی روی بسته‌ها نیست. [آزمون دستگاه و هش بسته‌ها](phx2/phoenix-app/ALPHA_FA.md)
+برای [پذیرش جدا از داده‌های قبلی](phx2/phoenix-app/ALPHA_FA.md) از [ساخت a18411e](https://github.com/Mtyn5610/phx/actions/runs/52072086939) با قفل مشترک نشست‌های همکار استفاده کنید. آزمون قفل در Linux و Windows موفق بود. پذیرش فیزیکی همچنان باز است.
+
+مبنای ماتریس قبلی [کد 92298ad](https://github.com/Mtyn5610/phx/commit/92298ad17e427671a3f812c4382a6d742ec25c29) است. [Core](https://github.com/Mtyn5610/phx/actions/runs/52041068615) در اجرای اصلی ۱۸۰ قبولی و ۱۳ مورد اجرا‌نشده و در PostgreSQL جداگانه ۱۲ قبولی داشت. [مدل](https://github.com/Mtyn5610/phx/actions/runs/52041068601) و [کلاینت](https://github.com/Mtyn5610/phx/actions/runs/52041068618) نیز در CI موفق شدند. شناسهٔ کامیت مستندات بعدی روی بسته‌ها نیست. [آزمون دستگاه و هش بسته‌ها](phx2/phoenix-app/ALPHA_FA.md)
 
 «آزموده» فقط دامنهٔ شاهد همان ردیف را پوشش می‌دهد. موارد ستون آخر هنوز تأیید نشده‌اند.
 

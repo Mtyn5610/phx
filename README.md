@@ -2,7 +2,7 @@
 
 Privacy-oriented assistant — development branch, not a production release.
 
-- [نصب و پذیرش آفلاین Windows و Android با شناسه و هش بسته‌های 92298ad](phx2/phoenix-app/ALPHA_FA.md)
+- [نصب و پذیرش آفلاین Windows و Android با شناسه و هش بسته‌های a18411e](phx2/phoenix-app/ALPHA_FA.md)
 - [اجرای آفلاین Phoenix Mini و جمع کارکرد روزانه](phx2/phoenix-client/MINI_LOCAL_FA.md)
 - [گزارش اجرایی ۱۲ مرحله مطابق PDF](ROADMAP_FA.md)
 - [Phoenix Core — payment rules](phx2/phoenix-core/PAYMENTS.md)

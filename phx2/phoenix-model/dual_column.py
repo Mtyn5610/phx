@@ -127,14 +127,14 @@ def gold(op,a,b):
     return str(int(a)-int(b) if op else int(a)+int(b))
 
 
-def fit(net,pairs):
+def fit(net,pairs, *, optimizer=None, steps=2400):
     rows = [(0,a,b) for a,b in pairs] + [(1,*sorted(p,key=int,reverse=True)) for p in pairs]
     x = old.columns([(a,b) for _,a,b in rows],4)
     op = torch.tensor([r[0] for r in rows])
     y = torch.tensor([[int(d) for d in gold(*r).zfill(4)[::-1]] for r in rows])
     state = torch.tensor([flags(*r,4) for r in rows]).float()
-    opt = torch.optim.Adam(net.parameters(),lr=.004)
-    for _ in range(2400):
+    opt = optimizer if optimizer is not None else torch.optim.Adam(net.parameters(),lr=.004)
+    for _ in range(steps):
         ix = torch.randint(len(rows),(192,))
         out = net(x[ix],op[ix])
         loss = F.cross_entropy(out[:,:,:10].transpose(1,2),y[ix])

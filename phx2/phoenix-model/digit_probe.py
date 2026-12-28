@@ -29,6 +29,23 @@ def design():
     return train, test
 
 
+def ridge(items, n, gold):
+    import torch
+    z = torch.stack(items).double()
+    z -= z[:n].mean(0)
+    z /= z[:n].square().mean(0).sqrt().clamp_min(1e-6)
+    pred = []
+    for i in range(4):
+        x = z[:,i] if z.ndim==3 else z
+        x = torch.cat([x,torch.ones(len(x),1)],1)
+        t = x[:n]
+        weights = torch.linalg.solve(t.T@t + torch.eye(x.size(1))*10,
+                                    t.T@torch.nn.functional.one_hot(gold[:n,i],10).double())
+        pred.append((x[n:]@weights).argmax(1))
+    ok = torch.stack(pred,1)==gold[n:]
+    return ok
+
+
 def run(path):
     import torch
     from phoenix_model.mini import encode, fit, PhoenixTransformer
@@ -73,18 +90,7 @@ def run(path):
                 features[name+"local"].append(states[0][pos])
                 features[name+"end"].append(states[0][-1])
     for name,items in features.items():
-        z = torch.stack(items).double()
-        z -= z[:n].mean(0)
-        z /= z[:n].square().mean(0).sqrt().clamp_min(1e-6)
-        pred = []
-        for i in range(4):
-            x = z[:,i] if z.ndim==3 else z
-            x = torch.cat([x,torch.ones(len(x),1)],1)
-            t = x[:n]
-            weights = torch.linalg.solve(t.T@t + torch.eye(x.size(1))*10,
-                                        t.T@torch.nn.functional.one_hot(gold[:n,i],10).double())
-            pred.append((x[n:]@weights).argmax(1))
-        ok = torch.stack(pred,1)==gold[n:]
+        ok = ridge(items, n, gold)
         print(name,ok.sum(0).tolist(), "all", ok.all(1).sum().item(),
               "by form,width", [ok[[r[4]==f and r[2]==w for r in test]].sum().item()
                                 for f in ("train","test") for w in (2,3,4)])

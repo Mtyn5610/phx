@@ -53,7 +53,7 @@ class Contrast(unittest.TestCase):
             else:
                 r["status"] = "invalid"
         for result in probe.score(self.outputs).values():
-            self.assertEqual([result[k] for k in ("false_refusal","unsupported","incomplete","joint")],
+            self.assertEqual([result[k] for k in ("false_refusal","noncanonical_no_answer","incomplete","joint")],
                              [2,2,4,0])
 
     def test_bad_batch(self):
@@ -72,3 +72,27 @@ class Contrast(unittest.TestCase):
                 reply["reason"] = "insufficient"
                 self.assertTrue(grade(row["language"], "?", reply)["abstain"])
         self.assertEqual(sum(c["joint"] for c in probe.score(self.outputs).values()), 8)
+
+    def test_noncanonical_refusals_are_not_semantic_claims(self):
+        variants = {"fa": "معلوم نیست", "en": "cannot tell"}
+        for r in self.outputs:
+            row = self.rows[r["id"]]
+            if row["label"] != "supported":
+                r["answer"] = variants[row["language"]]
+        for lang, result in probe.score(self.outputs).items():
+            with self.subTest(lang=lang):
+                self.assertNotIn("unsupported", result)
+                self.assertEqual(result["noncanonical_no_answer"], 6)
+                self.assertEqual((result["exact"], result["joint"]), (2, 2))
+
+    def test_blind_baseline(self):
+        ids = [(k, row["language"]) for k, row in self.rows.items()]
+        outputs = probe.always_abstain(ids)
+        self.assertEqual(outputs, [dict(id=k, answer=probe.ABSTAIN[lang], status="complete")
+                                   for k, lang in ids])
+        results = json.loads(self.run_cli("--baseline").stdout)
+        self.assertEqual(results, probe.score(outputs))
+        for lang in ("fa", "en"):
+            self.assertEqual([results[lang][key] for key in
+                              ("n", "exact", "joint", "false_refusal", "groups_correct")],
+                             [8, 6, 0, 2, 0])

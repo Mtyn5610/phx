@@ -43,10 +43,16 @@ def cases():
     return rows
 
 
+def always_abstain(ids_and_languages):
+    """Blind baseline: only prompt IDs and language codes enter the predictor."""
+    return [dict(id=uid, answer=ABSTAIN[lang], status="complete")
+            for uid, lang in ids_and_languages]
+
+
 def score(outputs):
     remaining = cases()
     totals = {lang: Counter(n=0, exact=0, joint=0, groups_correct=0,
-                            incomplete=0, unsupported=0, false_refusal=0) for lang in ABSTAIN}
+                            incomplete=0, noncanonical_no_answer=0, false_refusal=0) for lang in ABSTAIN}
     groups = Counter()
     for r in outputs:
         uid = r["id"]
@@ -71,7 +77,7 @@ def score(outputs):
         c["exact"] += exact
         c["joint"] += joint
         c["false_refusal"] += complete and supported and refused
-        c["unsupported"] += complete and not supported and not refused
+        c["noncanonical_no_answer"] += complete and not supported and not refused
         c[label + "_joint"] += joint
         if exact and not supported:
             c[label + "->" + (reason or "missing")] += 1
@@ -94,12 +100,16 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--prompts", action="store_true")
     mode.add_argument("--score", action="store_true")
+    mode.add_argument("--baseline", action="store_true")
     mode.add_argument("--audit", action="store_true")
     args = parser.parse_args()
     rows = cases()
     if args.prompts:
         for key in sorted(rows):
             print(json.dumps({k: rows[key][k] for k in ("id","language","passage","question")}))
+    elif args.baseline:
+        inputs = [(uid, rows[uid]["language"]) for uid in sorted(rows)]
+        print(json.dumps(score(always_abstain(inputs))))
     elif args.audit:
         for control in ("generic", "always_insufficient", "oracle"):
             outputs = []

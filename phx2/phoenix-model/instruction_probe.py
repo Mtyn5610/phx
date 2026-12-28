@@ -85,9 +85,9 @@ def words(q):
     return ["<num>" if t[0].isdecimal() else t[0].lower() for t in tokens(q)]
 
 
-def encode(qs, vocab):
+def encode(qs, vocab, tokenize=words):
     return nn.utils.rnn.pad_sequence(
-        [torch.tensor([vocab.get(w, 1) for w in words(q)]) for q in qs], batch_first=True)
+        [torch.tensor([vocab.get(w, 1) for w in tokenize(q)]) for q in qs], batch_first=True)
 
 
 class Joint(nn.Module):
@@ -107,8 +107,8 @@ class Joint(nn.Module):
         return self.op(masked.amax(1)), self.ptr(h).masked_fill((x == 0).unsqueeze(-1), -1e9)
 
 
-def fit(net, rows, vocab):
-    x = encode([row[2] for row in rows], vocab)
+def fit(net, rows, vocab, tokenize=words):
+    x = encode([row[2] for row in rows], vocab, tokenize)
     y = torch.tensor([OPS.index(row[3]) for row in rows])
     positions = []
     for _, _, q, _, spans in rows:
@@ -130,8 +130,8 @@ def decode(q, op, indices):
 
 
 @torch.no_grad()
-def predict(net, qs, vocab):
-    op, ptr = net(encode(qs, vocab))
+def predict(net, qs, vocab, tokenize=words):
+    op, ptr = net(encode(qs, vocab, tokenize))
     return [decode(q, o, ix) for q, o, ix in
             zip(qs, op.argmax(1).tolist(), ptr.argmax(1).tolist(), strict=True)]
 

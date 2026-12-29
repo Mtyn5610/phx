@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'tool_shell.dart';
 
 typedef GuideData = Map<String, dynamic>;
 
@@ -39,60 +40,56 @@ class _GuidePageState extends State<GuidePage> {
   GuideData? result;
 
   @override
-  Widget build(BuildContext context) => Directionality(
-    textDirection: TextDirection.rtl,
-    child: Scaffold(
-      appBar: AppBar(title: const Text('راهنمای محلی')),
-      body: FutureBuilder<GuideData>(
-        future: asset,
-        builder: (context, snapshot) {
-          if (snapshot.hasError || (snapshot.hasData && snapshot.data!['version'] != 1)) {
-            return const Center(child: Text('راهنما در دسترس نیست.'));
-          }
-          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-          final data = snapshot.data!;
-          final lang = question.isNotEmpty && !RegExp('[ء-غف-يپچژگکی]').hasMatch(question) ? 'en' : 'fa';
-          final dir = lang == 'fa' ? TextDirection.rtl : TextDirection.ltr;
-          final item = result;
-          void submit() {
-            FocusScope.of(context).unfocus();
-            setState(() => result = lookup(data, question));
-          }
-          return Align(alignment: Alignment.topCenter, child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 620),
-            child: ListView(padding: const EdgeInsets.all(20), children: [
-              const Text('جست‌وجو در مستندات فونیکس • بدون مدل یا شبکه'),
-              const Text('اطلاعات شخصی وارد نکنید.  •  No personal data'),
-              const SizedBox(height: 16),
-              TextField(textDirection: dir, autocorrect: false, enableSuggestions: false,
-                enableIMEPersonalizedLearning: false, textInputAction: TextInputAction.search,
-                decoration: const InputDecoration(hintText: 'حریم خصوصی؟  /  How do I start?'),
-                onChanged: (v) => setState(() { question = v; result = null; }),
-                onSubmitted: (_) => submit()),
-              const SizedBox(height: 12),
-              FilledButton(onPressed: submit, child: const Text('جست‌وجو / Search')),
-              const SizedBox(height: 18),
-              if (item?['error'] == 'invalid_input')
-                const Text('فقط یک پرسش کوتاه با حروف فارسی یا انگلیسی وارد کنید. / Invalid input')
-              else if (item == null || item['error'] == 'clarify') ...[
-                Text(lang == 'fa' ? 'کدام موضوع را می‌خواهید؟' : 'Choose a topic', textDirection: dir),
-                Wrap(spacing: 8, children: [
-                  for (final topic in (item?['options'] ?? data['topics']) as List)
-                    ActionChip(label: Text(topic[lang][0]),
-                      onPressed: () => setState(() => result = topic as GuideData)),
-                ]),
-              ] else ...[
-                Text(item[lang][0], textDirection: dir, style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: 8),
-                SelectableText(item[lang][1], textDirection: dir),
-                const Divider(height: 32),
-                const Text('منبع / Source'),
-                Text(item['path'], textDirection: TextDirection.ltr),
-              ],
+  Widget build(BuildContext context) => ToolShell(
+    title: 'راهنمای محلی',
+    icon: Icons.menu_book_outlined,
+    body: FutureBuilder<GuideData>(
+      future: asset,
+      builder: (context, snapshot) {
+        if (snapshot.hasError || (snapshot.hasData && snapshot.data!['version'] != 1)) {
+          return const ToolResult(error: true, children: [Text('راهنما در دسترس نیست.')]);
+        }
+        if (!snapshot.hasData) return const ToolLoading();
+        final data = snapshot.data!;
+        final lang = question.isNotEmpty && !RegExp('[ء-غف-يپچژگکی]').hasMatch(question) ? 'en' : 'fa';
+        final dir = lang == 'fa' ? TextDirection.rtl : TextDirection.ltr;
+        final item = result;
+        void submit() {
+          FocusScope.of(context).unfocus();
+          setState(() => result = lookup(data, question));
+        }
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('جست‌وجو در مستندات فونیکس • بدون مدل یا شبکه'),
+          const Text('اطلاعات شخصی وارد نکنید.  •  No personal data'),
+          const SizedBox(height: 16),
+          TextField(textDirection: dir, autocorrect: false, enableSuggestions: false,
+            enableIMEPersonalizedLearning: false, textInputAction: TextInputAction.search,
+            decoration: const InputDecoration(labelText: 'موضوع / Topic', hintText: 'حریم خصوصی؟  /  How do I start?'),
+            onChanged: (v) => setState(() { question = v; result = null; }),
+            onSubmitted: (_) => submit()),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: submit, child: const Text('جست‌وجو / Search')),
+          const SizedBox(height: 18),
+          if (item?['error'] == 'invalid_input')
+            const ToolResult(error: true, children: [Text('فقط یک پرسش کوتاه با حروف فارسی یا انگلیسی وارد کنید. / Invalid input')])
+          else if (item == null || item['error'] == 'clarify') ...[
+            Semantics(liveRegion: item != null, child: Text(
+                lang == 'fa' ? 'کدام موضوع را می‌خواهید؟' : 'Choose a topic', textDirection: dir)),
+            Wrap(spacing: 8, children: [
+              for (final topic in (item?['options'] ?? data['topics']) as List)
+                ActionChip(label: Text(topic[lang][0]),
+                  onPressed: () => setState(() => result = topic as GuideData)),
             ]),
-          ));
-        },
-      ),
+          ] else ToolResult(children: [
+            Text(item[lang][0], textDirection: dir, style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            SelectableText(item[lang][1], textDirection: dir),
+            const Divider(height: 32),
+            const Text('منبع / Source'),
+            Text(item['path'], textDirection: TextDirection.ltr),
+          ]),
+        ]);
+      },
     ),
   );
 }

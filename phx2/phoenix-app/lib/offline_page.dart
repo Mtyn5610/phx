@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'tool_shell.dart';
 import 'guide_page.dart';
 import 'time_skill.dart';
 import 'unit_skill.dart';
@@ -78,35 +79,40 @@ class _OfflinePageState extends State<OfflinePage> {
   }
 
   @override
-  Widget build(BuildContext context) => Directionality(
-    textDirection: TextDirection.rtl,
-    child: Scaffold(
-      appBar: AppBar(title: const Text('پرسش آفلاین / Offline')),
-      body: FutureBuilder<OfflineRouter>(future: router, builder: (context, snap) {
-        if (snap.hasError) return const Text('منابع محلی در دسترس نیست / Missing assets');
-        if (!snap.hasData) return const LinearProgressIndicator();
-        final item = result;
-        return ListView(padding: const EdgeInsets.all(16), children: [
-          const Text('فقط کارکرد، تبدیل و راهنمای فونیکس • بدون مدل یا سرور'),
-          TextField(controller: input, minLines: 2, maxLines: 5,
-            enableSuggestions: false, autocorrect: false, enableIMEPersonalizedLearning: false,
-            decoration: const InputDecoration(labelText: 'یک درخواست / One request'),
-            onChanged: (_) => setState(() => result = null)),
-          FilledButton(onPressed: () => setState(() => result = snap.requireData.route(input.text)),
-              child: const Text('بررسی / Check')),
-          if (item != null) Semantics(liveRegion: true, child: Column(children: [
-            Text(describe(item)),
-            if (item['answer'] != null) Text(item['answer'] as String,
-              textDirection: item['skill'] == 'guide' ? null : TextDirection.ltr),
-            if (item['path'] != null) Text(item['path'] as String, textDirection: TextDirection.ltr),
-          ])),
-          const Text('نمونه‌ها / Examples'),
-          const Text('work: 08:30-12:00\n13:00-17:15', textDirection: TextDirection.ltr),
-          const Text('۲ کیلومتر به متر'),
-          const Text('راهنما: حریم خصوصی'),
-          const Text('guide: workday', textDirection: TextDirection.ltr),
-        ]);
-      }),
-    ),
+  Widget build(BuildContext context) => ToolShell(
+    title: 'پرسش آفلاین / Offline',
+    icon: Icons.manage_search,
+    body: FutureBuilder<OfflineRouter>(future: router, builder: (context, snap) {
+      if (snap.hasError) return const ToolResult(error: true, children: [Text('منابع محلی در دسترس نیست / Missing assets')]);
+      if (!snap.hasData) return const ToolLoading();
+      final item = result;
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('فقط کارکرد، تبدیل و راهنمای فونیکس • بدون مدل یا سرور'),
+        const SizedBox(height: 16),
+        TextField(controller: input, minLines: 2, maxLines: 5,
+          enableSuggestions: false, autocorrect: false, enableIMEPersonalizedLearning: false,
+          decoration: const InputDecoration(labelText: 'یک درخواست / One request'),
+          onChanged: (_) => setState(() => result = null)),
+        const SizedBox(height: 12),
+        FilledButton(onPressed: () {
+          FocusScope.of(context).unfocus();
+          setState(() => result = snap.requireData.route(input.text));
+        },
+            child: const Text('بررسی / Check')),
+        if (item != null) ToolResult(error: item['error'] != null, children: [
+          Text(describe(item)),
+          if (item['answer'] != null) Text(item['answer'] as String,
+            textDirection: item['skill'] == 'guide' ? null : TextDirection.ltr),
+          if (item['path'] != null) Text(item['path'] as String, textDirection: TextDirection.ltr),
+        ]),
+        const Divider(height: 32),
+        Text('نمونه‌ها / Examples', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        const Text('work: 08:30-12:00\n13:00-17:15', textDirection: TextDirection.ltr),
+        const Text('۲ کیلومتر به متر'),
+        const Text('راهنما: حریم خصوصی'),
+        const Text('guide: workday', textDirection: TextDirection.ltr),
+      ]);
+    }),
   );
 }

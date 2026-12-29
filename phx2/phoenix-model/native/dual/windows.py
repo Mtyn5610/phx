@@ -10,7 +10,7 @@ import sys
 ABI = "phoenix_dual_v1"
 
 
-def check_exports(data):
+def check_exports(data, abi=ABI):
     def read(fmt, offset):
         return struct.unpack_from("<" + fmt, data, offset)
 
@@ -32,7 +32,7 @@ def check_exports(data):
     if (functions, names) != (1, 1):
         raise ValueError("Expected exactly one named export")
     name, = read("I", offset(pointers))
-    if not data.startswith(ABI.encode() + b"\0", offset(name)):
+    if not data.startswith(abi.encode() + b"\0", offset(name)):
         raise ValueError("Unexpected ABI")
 
 
@@ -40,10 +40,12 @@ if __name__ == "__main__":
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     if sha != os.environ["EXPECTED_SOURCE"]:
         raise ValueError("Wrong checkout")
-    dll = Path(sys.argv[1]) / "phoenix_dual.dll"
+    target = {(): "dual", ("--md",): "md"}[tuple(sys.argv[2:])]
+    abi = f"phoenix_{target}_v1"
+    dll = Path(sys.argv[1]) / f"phoenix_{target}.dll"
     data = dll.read_bytes()
-    check_exports(data)
-    record = dict(file=dll.name, source_sha=sha, platform="windows-x64", abi=ABI,
+    check_exports(data, abi)
+    record = dict(file=dll.name, source_sha=sha, platform="windows-x64", abi=abi,
                   sha256=hashlib.sha256(data).hexdigest(), bytes=len(data))
     with dll.with_suffix(".json").open("x") as out:
         json.dump(record, out, indent=2)

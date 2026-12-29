@@ -43,6 +43,11 @@ jobs:
           cd ../phoenix-model/native/dual
           g++ -std=c++17 -O2 -fno-fast-math -ffp-contract=off dual.cpp smoke.cpp -o "$RUNNER_TEMP/dual"
           "$RUNNER_TEMP/dual"
+      - name: Linux md ABI smoke (no weights)
+        run: |
+          cd ../phoenix-model/native/md
+          g++ -std=c++17 -O2 -fno-fast-math -ffp-contract=off md.cpp smoke.cpp -o "$RUNNER_TEMP/md"
+          "$RUNNER_TEMP/md"
       - run: flutter pub get
       - run: flutter analyze
       - run: g++ -std=c++17 -O2 -shared -fPIC ../phoenix-model/native/bridge.cpp -o "$RUNNER_TEMP/mini.so"
@@ -149,6 +154,28 @@ jobs:
             ${{ runner.temp }}/dual-dev/phoenix_dual.json
           if-no-files-found: error
           retention-days: 7
+      - name: Build and smoke standalone x64 md DLL (no weights)
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          Set-Location ../phoenix-model/native/md
+          $dir = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/md-dev"
+          clang++ -std=c++17 -O2 -fno-fast-math -ffp-contract=off -shared md.cpp -o "$dir/phoenix_md.dll" -Xlinker "/IMPLIB:$dir/phoenix_md.lib"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          clang++ -std=c++17 -O2 -fno-fast-math -ffp-contract=off smoke.cpp "$dir/phoenix_md.lib" -o "$dir/smoke.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$dir/smoke.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B ../dual/windows.py "$dir" --md
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'windows'
+        with:
+          name: phoenix-md-windows-development
+          path: |
+            ${{ runner.temp }}/md-dev/phoenix_md.dll
+            ${{ runner.temp }}/md-dev/phoenix_md.json
+          if-no-files-found: error
+          retention-days: 7
       - run: python tool/build_identity.py stamp
       - run: python tool/bootstrap_platforms.py
       - run: flutter pub get
@@ -166,6 +193,8 @@ jobs:
           "$compiler" -std=c++17 -O2 -ffp-contract=off -static "$dir/cmp.cpp" "$dir/smoke.cpp" -o "$RUNNER_TEMP/compare-android"
           dir=../phoenix-model/native/dual
           "$compiler" -std=c++17 -O2 -fno-fast-math -ffp-contract=off -static "$dir/dual.cpp" "$dir/smoke.cpp" -o "$RUNNER_TEMP/dual-android"
+          dir=../phoenix-model/native/md
+          "$compiler" -std=c++17 -O2 -fno-fast-math -ffp-contract=off -static "$dir/md.cpp" "$dir/smoke.cpp" -o "$RUNNER_TEMP/md-android"
           timeout 10 "$RUNNER_TEMP/mini-probe"
       - name: Silent local Windows speech diagnostic (synthetic only)
         if: matrix.target == 'windows'

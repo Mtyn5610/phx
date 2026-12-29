@@ -38,6 +38,11 @@ jobs:
           cd ../phoenix-model/native/compare
           g++ -std=c++17 -O2 -ffp-contract=off cmp.cpp smoke.cpp -o "$RUNNER_TEMP/compare"
           "$RUNNER_TEMP/compare"
+      - name: Linux dual ABI smoke (no weights)
+        run: |
+          cd ../phoenix-model/native/dual
+          g++ -std=c++17 -O2 -fno-fast-math -ffp-contract=off dual.cpp smoke.cpp -o "$RUNNER_TEMP/dual"
+          "$RUNNER_TEMP/dual"
       - run: flutter pub get
       - run: flutter analyze
       - run: g++ -std=c++17 -O2 -shared -fPIC ../phoenix-model/native/bridge.cpp -o "$RUNNER_TEMP/mini.so"
@@ -122,6 +127,28 @@ jobs:
             ${{ runner.temp }}/compare-dev/phoenix_compare.json
           if-no-files-found: error
           retention-days: 7
+      - name: Build and smoke standalone x64 dual DLL (no weights)
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          Set-Location ../phoenix-model/native/dual
+          $dir = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/dual-dev"
+          clang++ -std=c++17 -O2 -fno-fast-math -ffp-contract=off -shared dual.cpp -o "$dir/phoenix_dual.dll" -Xlinker "/IMPLIB:$dir/phoenix_dual.lib"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          clang++ -std=c++17 -O2 -fno-fast-math -ffp-contract=off smoke.cpp "$dir/phoenix_dual.lib" -o "$dir/smoke.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$dir/smoke.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B windows.py "$dir"
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'windows'
+        with:
+          name: phoenix-dual-windows-development
+          path: |
+            ${{ runner.temp }}/dual-dev/phoenix_dual.dll
+            ${{ runner.temp }}/dual-dev/phoenix_dual.json
+          if-no-files-found: error
+          retention-days: 7
       - run: python tool/build_identity.py stamp
       - run: python tool/bootstrap_platforms.py
       - run: flutter pub get
@@ -137,6 +164,8 @@ jobs:
           # Cross-compile only. The Linux runner does not execute this Android binary.
           dir=../phoenix-model/native/compare
           "$compiler" -std=c++17 -O2 -ffp-contract=off -static "$dir/cmp.cpp" "$dir/smoke.cpp" -o "$RUNNER_TEMP/compare-android"
+          dir=../phoenix-model/native/dual
+          "$compiler" -std=c++17 -O2 -fno-fast-math -ffp-contract=off -static "$dir/dual.cpp" "$dir/smoke.cpp" -o "$RUNNER_TEMP/dual-android"
           timeout 10 "$RUNNER_TEMP/mini-probe"
       - name: Silent local Windows speech diagnostic (synthetic only)
         if: matrix.target == 'windows'

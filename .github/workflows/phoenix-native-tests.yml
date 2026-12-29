@@ -33,6 +33,11 @@ jobs:
           flutter-version: "3.29.3"
           channel: stable
           cache: true
+      - name: Linux comparator ABI smoke (no weights)
+        run: |
+          cd ../phoenix-model/native/compare
+          g++ -std=c++17 -O2 -ffp-contract=off cmp.cpp smoke.cpp -o "$RUNNER_TEMP/compare"
+          "$RUNNER_TEMP/compare"
       - run: flutter pub get
       - run: flutter analyze
       - run: g++ -std=c++17 -O2 -shared -fPIC ../phoenix-model/native/bridge.cpp -o "$RUNNER_TEMP/mini.so"
@@ -92,6 +97,14 @@ jobs:
           flutter-version: "3.29.3"
           channel: stable
           cache: true
+      - name: Windows comparator ABI smoke (no weights)
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          Set-Location ../phoenix-model/native/compare
+          clang++ -std=c++17 -O2 -ffp-contract=off cmp.cpp smoke.cpp -o "$env:RUNNER_TEMP/compare.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$env:RUNNER_TEMP/compare.exe"
       - run: python tool/build_identity.py stamp
       - run: python tool/bootstrap_platforms.py
       - run: flutter pub get
@@ -104,6 +117,9 @@ jobs:
           python tool/check_apk.py
           compiler=$(find "$ANDROID_HOME/ndk" -name x86_64-linux-android24-clang++ | sort -V | tail -1)
           "$compiler" -std=c++17 -O2 -static tool/ndk/smoke.cpp ../phoenix-model/native/bridge.cpp -o "$RUNNER_TEMP/mini-probe"
+          # Cross-compile only. The Linux runner does not execute this Android binary.
+          dir=../phoenix-model/native/compare
+          "$compiler" -std=c++17 -O2 -ffp-contract=off -static "$dir/cmp.cpp" "$dir/smoke.cpp" -o "$RUNNER_TEMP/compare-android"
           timeout 10 "$RUNNER_TEMP/mini-probe"
       - name: Silent local Windows speech diagnostic (synthetic only)
         if: matrix.target == 'windows'

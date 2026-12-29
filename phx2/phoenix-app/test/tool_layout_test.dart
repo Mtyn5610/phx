@@ -14,6 +14,10 @@ void main() {
   for (final width in [320, 375, 768, 1024, 1440]) {
     for (final scale in [1.5, 2.0]) {
       testWidgets('offline round trips $width / $scale', (tester) async {
+        // Cached loadString futures belong to the previous test's FakeAsync zone.
+        for (final path in assets.keys) {
+          rootBundle.evict(path);
+        }
         tester.binding.defaultBinaryMessenger.setMockMessageHandler('flutter/assets', (message) async {
           return assets[utf8.decode(message!.buffer.asUint8List(message.offsetInBytes, message.lengthInBytes))];
         });

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'phoenix_api.dart';
 import 'phoenix_theme.dart';
+import 'home_shell.dart';
 import 'vault.dart';
 import 'build_identity.dart';
 import 'time_page.dart';
@@ -375,41 +376,20 @@ class _PhoenixHomeState extends State<PhoenixHome> with WidgetsBindingObserver {
         const SizedBox(height:16), ...children,
       ])));
 
+  void openTool(Widget page) {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('فونیکس | Phoenix'),
-      actions: [IconButton(tooltip: 'درباره / About', icon: const Icon(Icons.info_outline),
-        onPressed: () => showDialog<void>(context: context, builder: (_) => const BuildIdentity()))],
-      bottom: const PreferredSize(
-        preferredSize: Size.fromHeight(3),
-        child: SizedBox(height: 3, width: double.infinity,
-          child: DecoratedBox(decoration: BoxDecoration(gradient: PhoenixTheme.brandGradient))),
-      ),
-    ),
-    body: Center(child: ConstrainedBox(constraints:const BoxConstraints(maxWidth:720),
-      child: SingleChildScrollView(padding:const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children:[
-        const Text('شروع آفلاین • آلفای خصوصی', semanticsLabel: 'شروع آفلاین، آلفای خصوصی'),
-        const Text('محاسبه، راهنما و خزانه بدون حساب، اینترنت یا مدل کار می‌کنند.'),
-        Text(status, key:const Key('status'), style:Theme.of(context).textTheme.titleMedium),
-        if (busy) const LinearProgressIndicator(),
-        OutlinedButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const OfflinePage())),
-          child: const Text("پرسش آفلاین / Offline")),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: FilledButton.icon(
-            icon: const Icon(Icons.schedule),
-            label: const Text('محاسبه زمان آفلاین'),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => const TimePage(),
-            )),
-          ),
-        ),
-        OutlinedButton.icon(icon: const Icon(Icons.help_outline), label: const Text('راهنمای محلی'),
-          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const GuidePage()))),
-        OutlinedButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const UnitPage())),
-          child: const Text('تبدیل واحد / Units')),
+  Widget build(BuildContext context) => HomeShell(
+    status: status,
+    busy: busy,
+    about: () => showDialog<void>(context: context, builder: (_) => const BuildIdentity()),
+    ask: () => openTool(const OfflinePage()),
+    time: () => openTool(const TimePage()),
+    guide: () => openTool(const GuidePage()),
+    units: () => openTool(const UnitPage()),
+    workspace: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children:[
         section('خزانه شخصی رمزنگاری‌شده', [
           const Text('عبارت عبور را جدا نگه دارید. بدون آن بازیابی ممکن نیست.'),
           const Text('با خروج از تمرکز برنامه، عبارت و متن حتی اگر ذخیره نشده باشند پاک می‌شوند. ابتدا ذخیره کنید.'),
@@ -466,6 +446,6 @@ class _PhoenixHomeState extends State<PhoenixHome> with WidgetsBindingObserver {
             ]),
           ],
         ),
-      ])))),
+      ]),
   );
 }

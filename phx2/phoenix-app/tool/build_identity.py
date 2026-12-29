@@ -51,6 +51,22 @@ def manifest(folder, target, sha):
                        sort_keys=True, indent=2) + "\n").encode()
 
 
+def validate_id(value):
+    # download-artifact parses IDs as JavaScript numbers.
+    if not re.fullmatch(r"[1-9][0-9]{0,15}", value) or int(value) >= 2**53:
+        raise ValueError("Expected one safe upload ID")
+
+
+def verify(root, source, target, sha, first, retry):
+    attempt = {("success", "skipped"): "first", ("failure", "success"): "retry"}.get((first, retry))
+    if not attempt:
+        raise ValueError("No unique successful download")
+    extracted = root / attempt
+    expected = (source / MANIFEST).read_bytes()
+    if (extracted / MANIFEST).read_bytes() != expected or manifest(extracted, target, sha) != expected:
+        raise ValueError("Downloaded artifact mismatch")
+
+
 def main(action):
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise SystemExit("Native CI only")
@@ -60,16 +76,19 @@ def main(action):
         stamp(ROOT, sha)
         print("Verified source", sha)
         return
+    root = ROOT / "build/upload-check"
+    if action == "prepare":
+        validate_id(os.environ.get("UPLOAD_ID", ""))
+        root.mkdir()
+        return
+    target = action.removeprefix("verify-")
+    folder = ROOT / ("build/alpha-android" if target == "android"
+                     else "build/windows/x64/runner/Release")
     if action.startswith("verify-"):
-        target = action.removeprefix("verify-")
-        extracted = ROOT / "build/upload-check"
-        if (extracted / MANIFEST).read_bytes() != manifest(extracted, target, sha):
-            raise ValueError("Downloaded artifact mismatch")
+        verify(root, folder, target, sha, os.environ["FIRST"], os.environ["RETRY"])
         print("Verified downloaded payload", target, sha)
         return
-    folder = ROOT / "build/windows/x64/runner/Release"
     if action == "android":
-        folder = ROOT / "build/alpha-android"
         folder.mkdir()
         shutil.copyfile(ROOT / "build/app/outputs/flutter-apk/app-debug.apk", folder / PRIMARY[action])
     output = folder / MANIFEST

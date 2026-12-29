@@ -8,7 +8,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from build_identity import ROOT, PRIMARY, MANIFEST, check, manifest, stamp
+from build_identity import ROOT, PRIMARY, MANIFEST, check, manifest, stamp, validate_id, verify
 
 SHA = "ab" * 20
 
@@ -33,6 +33,39 @@ class Identity(unittest.TestCase):
             self.assertIn(f"const sourceRevision = '{SHA}';", dart.read_text(encoding="utf8"))
             with self.assertRaises(ValueError):
                 stamp(root, SHA)
+
+    def test_download_id(self):
+        for bad in ("", "0", "01", " 1", "1,2", "1x", "۱", "1\n", "9007199254740992"):
+            with self.assertRaises(ValueError):
+                validate_id(bad)
+        validate_id("18121964685")
+
+    def test_verified_attempt(self):
+        for platform, name in PRIMARY.items():
+            with TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                source = root / "original"
+                source.mkdir()
+                (source / name).write_bytes(b"original")
+                original = manifest(source, platform, SHA)
+                (source / MANIFEST).write_bytes(original)
+                first = root / "first"
+                second = root / "retry"
+                shutil.copytree(source, first)
+                shutil.copytree(source, second)
+                verify(root, source, platform, SHA, "success", "skipped")
+                (first / name).write_bytes(b"partial")
+                verify(root, source, platform, SHA, "failure", "success")
+                for outcomes in [("success","skipped"), ("failure","failure"),
+                                 ("success","success"), ("skipped","success")]:
+                    with self.assertRaises(ValueError):
+                        verify(root, source, platform, SHA, *outcomes)
+                (second / name).write_bytes(b"replacement")
+                (second / MANIFEST).write_bytes(manifest(second, platform, SHA))
+                with self.assertRaises(ValueError):
+                    verify(root, source, platform, SHA, "failure", "success")
+                with self.assertRaises(ValueError):
+                    verify(root, source, platform, "c"*40, "failure", "success")
 
     def test_final_bytes(self):
         for platform, name in PRIMARY.items():

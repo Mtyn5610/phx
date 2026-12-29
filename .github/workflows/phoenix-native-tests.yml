@@ -105,6 +105,23 @@ jobs:
           clang++ -std=c++17 -O2 -ffp-contract=off cmp.cpp smoke.cpp -o "$env:RUNNER_TEMP/compare.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$env:RUNNER_TEMP/compare.exe"
+      - name: Check standalone comparator DLL
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          $dir = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/compare-dev"
+          clang++ -std=c++17 -O2 -ffp-contract=off -shared ../phoenix-model/native/compare/cmp.cpp -o "$dir/phoenix_compare.dll"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B tool/comparator_dll.py
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'windows'
+        with:
+          name: phoenix-compare-windows-development
+          path: |
+            ${{ runner.temp }}/compare-dev/phoenix_compare.dll
+            ${{ runner.temp }}/compare-dev/phoenix_compare.json
+          if-no-files-found: error
+          retention-days: 7
       - run: python tool/build_identity.py stamp
       - run: python tool/bootstrap_platforms.py
       - run: flutter pub get
@@ -145,18 +162,40 @@ jobs:
         if: matrix.target != 'ios'
         run: python tool/build_identity.py ${{ matrix.target }}
       - uses: actions/upload-artifact@v4
+        id: app_upload
         with:
           name: phoenix-${{ matrix.target }}-development
           path: ${{ matrix.artifact }}
           if-no-files-found: error
           retention-days: 7
-      - uses: actions/download-artifact@v4
+      - name: Validate upload ID and reserve fresh download directory
         if: matrix.target != 'ios'
+        env:
+          UPLOAD_ID: ${{ steps.app_upload.outputs.artifact-id }}
+        run: python tool/build_identity.py prepare
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        id: first
+        if: matrix.target != 'ios'
+        continue-on-error: true
         with:
-          name: phoenix-${{ matrix.target }}-development
-          path: phx2/phoenix-app/build/upload-check
+          artifact-ids: ${{ steps.app_upload.outputs.artifact-id || 'invalid' }}
+          merge-multiple: true
+          path: phx2/phoenix-app/build/upload-check/first
+      - name: Wait before one download retry
+        if: matrix.target != 'ios' && steps.first.outcome == 'failure'
+        run: python -c "import time; time.sleep(8)"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        id: retry
+        if: matrix.target != 'ios' && steps.first.outcome == 'failure'
+        with:
+          artifact-ids: ${{ steps.app_upload.outputs.artifact-id || 'invalid' }}
+          merge-multiple: true
+          path: phx2/phoenix-app/build/upload-check/retry
       - name: Verify downloaded payload
         if: matrix.target != 'ios'
+        env:
+          FIRST: ${{ steps.first.outcome }}
+          RETRY: ${{ steps.retry.outcome }}
         run: python tool/build_identity.py verify-${{ matrix.target }}
 
       # Upload first so instrumented test builds cannot replace user binaries.

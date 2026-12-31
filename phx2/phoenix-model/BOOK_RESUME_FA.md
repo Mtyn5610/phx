@@ -22,3 +22,8 @@ python -B book_resume.py --parent "$V3" --manifest "$MANIFEST" --approval-sha256
 ```sh
 python -B -m unittest discover -s tests -p test_book_resume.py -v
 ```
+
+برای بررسی محلی والد، فایل book_checkpoint.py را کنار book_resume.py نگه دارید.
+اثر انگشت ادامهٔ آموزش شامل هر دو فایل است و نشست آزمایشی با اثر انگشت قبلی
+پذیرفته نمی‌شود. هش والد V3 تغییر نکرده است. ذخیرهٔ اتمی به پشتیبانی
+فایل‌سیستم از hard link در همان پوشه نیاز دارد و در صورت شکست بازنویسی نمی‌کند.

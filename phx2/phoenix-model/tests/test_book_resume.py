@@ -1,5 +1,7 @@
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -11,6 +13,16 @@ import book_resume as b
 
 
 class Resume(unittest.TestCase):
+    def test_no_posix_or_arithmetic_imports(self):
+        subprocess.run([sys.executable, "-c", """
+import sys
+sys.modules["resource"] = None
+import book_resume
+unexpected = {"dual_resume", "dual_column", "column_net"}.intersection(sys.modules)
+if unexpected:
+    raise RuntimeError(sorted(unexpected))
+"""], cwd=Path(__file__).resolve().parents[1], check=True)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

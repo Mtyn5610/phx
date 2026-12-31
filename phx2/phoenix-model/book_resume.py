@@ -11,7 +11,8 @@ import re
 
 import torch
 from safetensors.torch import load, save
-from dual_resume import KEYS, check, digest, publish, tensors
+import book_checkpoint
+from book_checkpoint import KEYS, check, digest, publish, tensors
 from phoenix_model import ByteTokenizer, ModelConfig, PhoenixTransformer, mini, model, tokenizer
 
 META = 'c27ada339cac702551ae5b7867978c158fd584b571d2e2db1cc355b938c637b1'
@@ -122,7 +123,7 @@ def run(net,plan,pin,seed,device,stop,out,resume=None,seal=None):
                 safetensors=importlib.metadata.version('safetensors'),threads=torch.get_num_threads(),
                 adam=opt.defaults,switch=SWITCH,total=TOTAL,batch=BATCH,
                 code=[digest(Path(f).read_bytes()) for f in
-                      (__file__,mini.__file__,model.__file__,tokenizer.__file__)])
+                      (__file__,book_checkpoint.__file__,mini.__file__,model.__file__,tokenizer.__file__)])
     stream = schedule(plan,seed)
     start = 0
     if resume:

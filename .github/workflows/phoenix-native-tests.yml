@@ -1,0 +1,267 @@
+name: Phoenix native clients
+
+on:
+  push:
+    paths:
+      - "phx2/phoenix-app/**"
+      - ".github/workflows/phoenix-native-tests.yml"
+  pull_request:
+    paths:
+      - "phx2/phoenix-app/**"
+      - ".github/workflows/phoenix-native-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  EXPECTED_SOURCE: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  flutter-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: phx2/phoenix-app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SOURCE }}
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.29.3"
+          channel: stable
+          cache: true
+      - name: Linux comparator ABI smoke (no weights)
+        run: |
+          cd ../phoenix-model/native/compare
+          g++ -std=c++17 -O2 -ffp-contract=off cmp.cpp smoke.cpp -o "$RUNNER_TEMP/compare"
+          "$RUNNER_TEMP/compare"
+      - name: Linux dual ABI smoke (no weights)
+        run: |
+          cd ../phoenix-model/native/dual
+          g++ -std=c++17 -O2 -fno-fast-math -ffp-contract=off dual.cpp smoke.cpp -o "$RUNNER_TEMP/dual"
+          "$RUNNER_TEMP/dual"
+      - name: Linux md ABI smoke (no weights)
+        run: |
+          cd ../phoenix-model/native/md
+          g++ -std=c++17 -O2 -fno-fast-math -ffp-contract=off md.cpp smoke.cpp -o "$RUNNER_TEMP/md"
+          "$RUNNER_TEMP/md"
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: g++ -std=c++17 -O2 -shared -fPIC ../phoenix-model/native/bridge.cpp -o "$RUNNER_TEMP/mini.so"
+      - run: PHOENIX_TEST_LIB="$RUNNER_TEMP/mini.so" flutter test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tool/test_build_identity.py
+      - run: python tool/lock_probe.py
+      - name: Verify Dart signup against disposable loopback Core
+        run: |
+          python -m pip install -r ../phoenix-core/requirements.txt
+          python tool/signup_smoke.py
+      - name: Offline Python to Dart to Python vault recovery
+        run: python tool/recovery_smoke.py
+
+  native-build:
+    if: github.event_name != 'push'
+    needs: flutter-test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: android
+            build: flutter build apk --debug
+            artifact: phx2/phoenix-app/build/alpha-android
+          - os: macos-latest
+            target: ios
+            build: flutter build ios --simulator --no-codesign
+            artifact: phx2/phoenix-app/build/ios/iphonesimulator/Runner.app
+          - os: windows-2022
+            target: windows
+            build: flutter build windows --release
+            artifact: phx2/phoenix-app/build/windows/x64/runner/Release
+    name: build-${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: phx2/phoenix-app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        if: matrix.target == 'android'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.29.3"
+          channel: stable
+          cache: true
+      - name: Windows comparator ABI smoke (no weights)
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          Set-Location ../phoenix-model/native/compare
+          clang++ -std=c++17 -O2 -ffp-contract=off cmp.cpp smoke.cpp -o "$env:RUNNER_TEMP/compare.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$env:RUNNER_TEMP/compare.exe"
+      - name: Check standalone comparator DLL
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          $dir = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/compare-dev"
+          clang++ -std=c++17 -O2 -ffp-contract=off -shared ../phoenix-model/native/compare/cmp.cpp -o "$dir/phoenix_compare.dll"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B tool/comparator_dll.py
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'windows'
+        with:
+          name: phoenix-compare-windows-development
+          path: |
+            ${{ runner.temp }}/compare-dev/phoenix_compare.dll
+            ${{ runner.temp }}/compare-dev/phoenix_compare.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Build and smoke standalone x64 dual DLL (no weights)
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          Set-Location ../phoenix-model/native/dual
+          $dir = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/dual-dev"
+          clang++ -std=c++17 -O2 -fno-fast-math -ffp-contract=off -shared dual.cpp -o "$dir/phoenix_dual.dll" -Xlinker "/IMPLIB:$dir/phoenix_dual.lib"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          clang++ -std=c++17 -O2 -fno-fast-math -ffp-contract=off smoke.cpp "$dir/phoenix_dual.lib" -o "$dir/smoke.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$dir/smoke.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B windows.py "$dir"
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'windows'
+        with:
+          name: phoenix-dual-windows-development
+          path: |
+            ${{ runner.temp }}/dual-dev/phoenix_dual.dll
+            ${{ runner.temp }}/dual-dev/phoenix_dual.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Build and smoke standalone x64 md DLL (no weights)
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          Set-Location ../phoenix-model/native/md
+          $dir = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/md-dev"
+          clang++ -std=c++17 -O2 -fno-fast-math -ffp-contract=off -shared md.cpp -o "$dir/phoenix_md.dll" -Xlinker "/IMPLIB:$dir/phoenix_md.lib"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          clang++ -std=c++17 -O2 -fno-fast-math -ffp-contract=off smoke.cpp "$dir/phoenix_md.lib" -o "$dir/smoke.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$dir/smoke.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B ../dual/windows.py "$dir" --md
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'windows'
+        with:
+          name: phoenix-md-windows-development
+          path: |
+            ${{ runner.temp }}/md-dev/phoenix_md.dll
+            ${{ runner.temp }}/md-dev/phoenix_md.json
+          if-no-files-found: error
+          retention-days: 7
+      - run: python tool/build_identity.py stamp
+      - run: python tool/bootstrap_platforms.py
+      - run: flutter pub get
+      - if: matrix.target == 'windows'
+        run: python tool/lock_probe.py
+      - run: ${{ matrix.build }}
+      - name: Verify Android Mini ABI and exports
+        if: matrix.target == 'android'
+        run: |
+          python tool/check_apk.py
+          compiler=$(find "$ANDROID_HOME/ndk" -name x86_64-linux-android24-clang++ | sort -V | tail -1)
+          "$compiler" -std=c++17 -O2 -static tool/ndk/smoke.cpp ../phoenix-model/native/bridge.cpp -o "$RUNNER_TEMP/mini-probe"
+          # Cross-compile only. The Linux runner does not execute this Android binary.
+          dir=../phoenix-model/native/compare
+          "$compiler" -std=c++17 -O2 -ffp-contract=off -static "$dir/cmp.cpp" "$dir/smoke.cpp" -o "$RUNNER_TEMP/compare-android"
+          dir=../phoenix-model/native/dual
+          "$compiler" -std=c++17 -O2 -fno-fast-math -ffp-contract=off -static "$dir/dual.cpp" "$dir/smoke.cpp" -o "$RUNNER_TEMP/dual-android"
+          dir=../phoenix-model/native/md
+          "$compiler" -std=c++17 -O2 -fno-fast-math -ffp-contract=off -static "$dir/md.cpp" "$dir/smoke.cpp" -o "$RUNNER_TEMP/md-android"
+          timeout 10 "$RUNNER_TEMP/mini-probe"
+      - name: Silent local Windows speech diagnostic (synthetic only)
+        if: matrix.target == 'windows'
+        timeout-minutes: 2
+        working-directory: phx2/phoenix-client
+        shell: pwsh
+        run: |
+          python -B -S -m media.windows_voice
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python -B -S -m media.windows_voice --smoke "Microsoft David Desktop" --consent
+          if ($LASTEXITCODE -eq 3) {
+            Write-Output "::notice::No verified David Desktop en-US. Speech smoke skipped."
+            exit 0
+          }
+          exit $LASTEXITCODE
+      - name: Exercise packaged Windows DLL
+        if: matrix.target == 'windows'
+        run: |
+          ./tool/windows_launch.ps1
+          $env:PHOENIX_TEST_LIB = (Resolve-Path "build/windows/x64/runner/Release/phoenix_mini.dll").Path
+          flutter test test/mini_page_test.dart
+      - name: Inventory final native bytes
+        if: matrix.target != 'ios'
+        run: python tool/build_identity.py ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        id: app_upload
+        with:
+          name: phoenix-${{ matrix.target }}-development
+          path: ${{ matrix.artifact }}
+          if-no-files-found: error
+          retention-days: 7
+      - name: Validate upload ID and reserve fresh download directory
+        if: matrix.target != 'ios'
+        env:
+          UPLOAD_ID: ${{ steps.app_upload.outputs.artifact-id }}
+        run: python tool/build_identity.py prepare
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        id: first
+        if: matrix.target != 'ios'
+        continue-on-error: true
+        with:
+          artifact-ids: ${{ steps.app_upload.outputs.artifact-id || 'invalid' }}
+          merge-multiple: true
+          path: phx2/phoenix-app/build/upload-check/first
+      - name: Wait before one download retry
+        if: matrix.target != 'ios' && steps.first.outcome == 'failure'
+        run: python -c "import time; time.sleep(8)"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        id: retry
+        if: matrix.target != 'ios' && steps.first.outcome == 'failure'
+        with:
+          artifact-ids: ${{ steps.app_upload.outputs.artifact-id || 'invalid' }}
+          merge-multiple: true
+          path: phx2/phoenix-app/build/upload-check/retry
+      - name: Verify downloaded payload
+        if: matrix.target != 'ios'
+        env:
+          FIRST: ${{ steps.first.outcome }}
+          RETRY: ${{ steps.retry.outcome }}
+        run: python tool/build_identity.py verify-${{ matrix.target }}
+
+      # Upload first so instrumented test builds cannot replace user binaries.
+      - name: Exercise Windows app routes on clean runner
+        if: matrix.target == 'windows'
+        timeout-minutes: 6
+        run: flutter test --no-pub -d windows integration_test/offline_test.dart
+      - name: Exercise offline Android emulator if KVM is available
+        if: matrix.target == 'android'
+        timeout-minutes: 11
+        run: bash tool/emulator.sh

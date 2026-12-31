@@ -1,0 +1,19 @@
+[
+ ["mm","length",100,0,"millimeter millimeters millimetre millimetres میلیمتر میلی‌متر"],
+ ["cm","length",1000,0,"centimeter centimeters centimetre centimetres سانتیمتر سانتی‌متر"],
+ ["m","length",100000,0,"meter meters metre metres متر"],
+ ["km","length",100000000,0,"kilometer kilometers kilometre kilometres کیلومتر"],
+ ["in","length",2540,0,"inch inches اینچ"],
+ ["ft","length",30480,0,"foot feet فوت"],
+ ["mi","length",160934400,0,"mile miles مایل"],
+ ["g","mass",100000,0,"gram grams گرم"],
+ ["kg","mass",100000000,0,"kilogram kilograms کیلوگرم"],
+ ["lb","mass",45359237,0,"pound pounds پوند"],
+ ["s","time",1,0,"second seconds ثانیه"],
+ ["min","time",60,0,"minute minutes دقیقه"],
+ ["h","time",3600,0,"hour hours ساعت"],
+ ["day","time",86400,0,"days روز"],
+ ["C","temperature",9,2458350000,"°C celsius سلسیوس سانتیگراد سانتی‌گراد"],
+ ["F","temperature",5,2298350000,"°F fahrenheit فارنهایت"],
+ ["K","temperature",9,0,"kelvin کلوین"]
+]

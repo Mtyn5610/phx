@@ -30,14 +30,10 @@ class DummySTTProvider:
         path = Path(audio_path)
         if not path.exists():
             raise FileNotFoundError(f"فایل صوتی یافت نشد: {path}")
-        # در حالت تست، اگر فایل متنی ساده باشد می‌خواند؛ در غیر این صورت متن نمونه برمی‌گرداند
-        try:
-            content = path.read_text(encoding="utf-8").strip()
-            if content:
-                return content
-        except UnicodeDecodeError:
-            pass
-        return "سلام، برنامه تمرینی میخوام" if language == "fa" else "Hello, I want a workout plan"
+        # A simulation accepts a deliberate text fixture, never invented speech.
+        if path.suffix != ".fixture":
+            raise ValueError("Dummy STT accepts a .fixture file only")
+        return path.read_text(encoding="utf-8").strip()
 
 
 class DummyTTSProvider:
@@ -46,9 +42,9 @@ class DummyTTSProvider:
     def synthesize(self, text: str, output_path: str | Path, language: str = "fa") -> Path:
         out = Path(output_path)
         out.parent.mkdir(parents=True, exist_ok=True)
-        # تولید یک فایل خروجی شبیه‌سازی‌شده برای تست مسیر و جریان کار
-        header = f"[TTS:{language}] {text}\n".encode("utf-8")
-        out.write_bytes(header)
+        if out.suffix != ".fixture" or out.exists() or out.is_symlink():
+            raise ValueError("Dummy TTS requires a new .fixture path")
+        out.write_bytes(b"PHOENIX_TEST_FIXTURE_NOT_AUDIO\n")
         return out
 
 
@@ -71,15 +67,30 @@ class VoiceInteractionPipeline:
         tts_provider: BaseTTSProvider | None = None,
     ) -> None:
         self.agent = agent
-        self.stt = stt_provider or DummySTTProvider()
-        self.tts = tts_provider or DummyTTSProvider()
+        self.stt = stt_provider
+        self.tts = tts_provider
 
     def process_voice_turn(
         self,
         audio_input_path: str | Path,
         audio_output_path: str | Path | None = None,
         language: str = "fa",
+        *,
+        consent: bool = False,
+        simulation: bool = False,
     ) -> VoiceTurnOutput:
+        if consent is not True:
+            raise PermissionError("Explicit voice processing consent required")
+        if self.stt is None:
+            raise RuntimeError("No speech-to-text provider configured")
+        if audio_output_path is not None and self.tts is None:
+            raise RuntimeError("No text-to-speech provider configured")
+        uses_dummy = isinstance(self.stt, DummySTTProvider) or isinstance(self.tts, DummyTTSProvider)
+        if uses_dummy != simulation:
+            raise PermissionError("Dummy voice providers are test-only")
+        if simulation and (not isinstance(self.stt, DummySTTProvider)
+                           or (audio_output_path is not None and not isinstance(self.tts, DummyTTSProvider))):
+            raise PermissionError("Do not mix test and real voice providers")
         transcript = self.stt.transcribe(audio_input_path, language=language).strip()
         if not transcript:
             raise ValueError("متنی از فایل صوتی استخراج نشد.")

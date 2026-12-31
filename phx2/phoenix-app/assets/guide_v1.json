@@ -1,0 +1,28 @@
+{
+ "version": 1,
+ "neutral": "phoenix phx enter calculator قابل هایی the a an is are it can i my use using do does how what where about tell me please explain in on to for this app client local offline without need any help with and or of فونیکس فونيکس برنامه من راهنما درباره چه چطور چگونه کجا آیا است هست می شود کنم کنیم کار کند به از در برای را با بدون نیاز دارد دارم میخواهم خواهم لطفا بگو و یا آفلاین محلی زمان چیه توضیح بده استفاده کنم ها روزانه وارد هم رو چجوری",
+ "topics": [
+  {"id":"features","keys":"features capabilities offers قابلیت قابلیتها امکانات توانایی کارهایی","path":"phx2/phoenix-app/README.md",
+   "fa":["قابلیت‌ها","در برنامه می‌توانید زمان را آفلاین محاسبه کنید و یادداشت را در خزانهٔ محلی نگه دارید. امکانات حساب و همگام‌سازی به سرور نیاز دارند."],
+   "en":["Features","Calculate time offline or keep notes in the local vault. Account and sync features require a server."]},
+  {"id":"privacy","keys":"privacy private data internet network server online send sent حریم خصوصی اطلاعات داده اینترنت شبکه سرور ارسال فرستاده",
+   "path":"phx2/phoenix-app/TIME_FA.md",
+   "fa":["حریم خصوصی","صفحهٔ محاسبه زمان بدون حساب و شبکه کار می‌کند. با خروج از صفحه، ورودی از کنترل‌گر آن پاک می‌شود. این توضیح فقط دربارهٔ محاسبه زمان است."],
+   "en":["Privacy","The time calculator works without an account or network. Leaving the page clears its input controller. This applies only to the calculator."]},
+  {"id":"work","keys":"hours shifts shift workday timesheet work کارکرد شیفت ورود خروج بازه","path":"phx2/phoenix-app/TIME_FA.md",
+   "fa":["کارکرد روزانه","در «محاسبه زمان آفلاین» حالت «کارکرد روزانه» را انتخاب کنید. بازه‌ها را به ترتیب، هر کدام در یک سطر بنویسید. مثال 08:30-12:00 و در سطر بعد 13:00-17:15. سپس «محاسبه» را بزنید."],
+   "en":["Workday","Open محاسبه زمان آفلاین and choose کارکرد روزانه. Put ordered shifts on separate lines, for example 08:30-12:00 then 13:00-17:15. Tap محاسبه."]},
+  {"id":"sum","keys":"sum add duration durations جمع مدت زمانها","path":"phx2/phoenix-app/TIME_FA.md",
+   "fa":["جمع مدت‌ها","در «جمع مدت‌ها» تا ۳۲ مدت را با + جدا کنید. نمونه 1:45 + 2:30 است. مجموع می‌تواند بیشتر از ۲۴ ساعت باشد."],
+   "en":["Add durations","Choose جمع مدت‌ها and separate up to 32 durations with +, for example 1:45 + 2:30. The total may exceed 24 hours."]},
+  {"id":"vault","keys":"vault passphrase backup خزانه پشتیبان گذرواژه","path":"phx2/phoenix-client/VAULT.md",
+   "fa":["خزانه","برای خزانهٔ کلاینت پایتون عبارت عبور قوی و یکتا انتخاب کنید. آن را برای بازیابی نگه دارید و در راهنما وارد نکنید. عبارت عبور به سرور فرستاده نمی‌شود."],
+   "en":["Vault","Keep a strong, unique vault passphrase for recovery. The Python client does not send it to the server. Do not enter it here."]},
+  {"id":"limits","keys":"mini model accurate accuracy reliable limitations limits experimental مدل دقت محدودیت اعتماد آزمایشی","path":"phx2/phoenix-client/MINI_LOCAL_FA.md",
+   "fa":["محدودیت Mini","پاسخ Mini آزمایشی است و حتی پاسخ کامل ممکن است غلط باشد. برای زمان از محاسبهٔ قطعی work یا sum استفاده کنید."],
+   "en":["Mini limitations","Mini is experimental. Even complete replies can be wrong. Use the deterministic work or sum command for time calculations."]},
+  {"id":"start","keys":"start run launch setup windows cli python اجرا شروع ویندوز پایتون فرمان راه اندازی","path":"phx2/phoenix-client/MINI_LOCAL_FA.md",
+   "fa":["شروع","در ویندوز از ریشهٔ مخزن با Python 3.12 فرمان زیر را اجرا کنید. زمان‌ها را وارد کنید و با یک سطر خالی پایان دهید.\npy -3.12 -B -S phx2/phoenix-client/main_client.py mini work"],
+   "en":["Run the client","From the checkout root on Windows with Python 3.12, run the following command. Enter shifts and finish with a blank line.\npy -3.12 -B -S phx2/phoenix-client/main_client.py mini work"]}
+ ]
+}

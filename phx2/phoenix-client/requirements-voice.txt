@@ -1,0 +1,3 @@
+-r requirements.txt
+# Optional offline recognizer; a separately installed local model is required.
+vosk>=0.3.45,<0.4

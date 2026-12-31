@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.18)
+project(phoenix_android LANGUAGES CXX)
+add_library(phoenix_mini SHARED ../../../phoenix-model/native/bridge.cpp)
+target_compile_features(phoenix_mini PRIVATE cxx_std_17)
+target_compile_options(phoenix_mini PRIVATE -O2 -fexceptions)
+target_link_options(phoenix_mini PRIVATE "-Wl,-z,max-page-size=16384")

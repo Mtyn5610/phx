@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import os
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -19,9 +20,13 @@ class LocalPrivacyVault:
     def __init__(
         self,
         vault_path: str | Path = "phoenix_vault.enc",
-        passphrase: str = "phoenix-local-dev-key",
+        passphrase: str | None = None,
         iterations: int = 200_000,
     ) -> None:
+        if not passphrase or not passphrase.strip():
+            raise ValueError("Explicit local vault passphrase required")
+        if type(iterations) is not int or iterations < 200_000:
+            raise ValueError("Invalid KDF iteration count")
         self.vault_path = Path(vault_path)
         self.passphrase = passphrase
         self.iterations = iterations
@@ -65,7 +70,11 @@ class LocalPrivacyVault:
 
     def decrypt_payload(self, blob: bytes) -> dict[str, Any]:
         envelope = json.loads(blob.decode("utf-8"))
-        salt = base64.b64decode(envelope["salt"].encode("ascii"))
+        if not isinstance(envelope, dict) or type(envelope.get("v")) is not int or envelope["v"] != 1:
+            raise ValueError("Unsupported Fernet vault")
+        salt = base64.b64decode(envelope["salt"], validate=True)
+        if len(salt) != 16:
+            raise ValueError("Invalid vault salt")
         token = envelope["ciphertext"].encode("ascii")
         fernet = self._ensure_fernet(salt=salt)
         try:
@@ -80,14 +89,24 @@ class LocalPrivacyVault:
     def save_to_disk(self, payload: dict[str, Any]) -> None:
         encrypted_blob = self.encrypt_payload(payload)
         self.vault_path.parent.mkdir(parents=True, exist_ok=True)
-        self.vault_path.write_bytes(encrypted_blob)
+        path = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=self.vault_path.parent, delete=False) as tmp:
+                path = Path(tmp.name)
+                tmp.write(encrypted_blob)
+                tmp.flush()
+                os.fsync(tmp.fileno())
+            os.replace(path, self.vault_path)
+        finally:
+            if path is not None and path.exists():
+                path.unlink()
 
     def load_from_disk(self) -> dict[str, Any] | None:
         if not self.vault_path.exists():
             return None
         encrypted_blob = self.vault_path.read_bytes()
         if not encrypted_blob:
-            return None
+            raise ValueError("Existing vault is empty or damaged")
         return self.decrypt_payload(encrypted_blob)
 
     def state_hash(self, payload: dict[str, Any]) -> str:

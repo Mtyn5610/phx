@@ -1,6 +1,7 @@
 from fastapi import Header
 
 BASE_MESSAGES: dict[str, str] = {
+    "invalid_request": "Invalid request data.",
     "email_exists": "This email is already registered.",
     "invalid_credentials": "Invalid email or password.",
     "invalid_token": "Invalid or expired authentication token.",
@@ -13,6 +14,8 @@ BASE_MESSAGES: dict[str, str] = {
     "subscription_activated": "Your subscription has been activated successfully.",
     "free_limit_reached": "Free usage limit reached. Upgrade to a subscription for unlimited access.",
     "vault_not_found": "No encrypted backup found for this account.",
+    "vault_invalid": "Invalid encrypted backup envelope or ciphertext digest.",
+    "vault_conflict": "The backup changed. Download the latest version before retrying.",
     "safety_nsfw_blocked": "Request blocked: Generating sexually explicit or immoral content is strictly prohibited.",
     "safety_deepfake_blocked": "Request blocked: Creating deepfakes or misusing another person's image is strictly prohibited.",
     "safety_harm_blocked": "Request blocked: Requests involving self-harm, violence, or malicious cyberattacks are prohibited.",
@@ -20,6 +23,7 @@ BASE_MESSAGES: dict[str, str] = {
 }
 
 PERSIAN_OVERRIDES: dict[str, str] = {
+    "invalid_request": "اطلاعات درخواست نامعتبر است.",
     "email_exists": "این ایمیل قبلاً ثبت شده است.",
     "invalid_credentials": "ایمیل یا رمز عبور اشتباه است.",
     "invalid_token": "توکن احراز هویت نامعتبر یا منقضی شده است.",
@@ -32,6 +36,8 @@ PERSIAN_OVERRIDES: dict[str, str] = {
     "subscription_activated": "اشتراک شما با موفقیت فعال شد.",
     "free_limit_reached": "سقف استفاده رایگان شما به پایان رسیده است. برای دسترسی نامحدود اشتراک تهیه کنید.",
     "vault_not_found": "هیچ بکاپ رمزنگاری‌شده‌ای برای این حساب یافت نشد.",
+    "vault_invalid": "بسته رمزنگاری‌شده یا هش آن نامعتبر است.",
+    "vault_conflict": "نسخهٔ بکاپ تغییر کرده است. قبل از تلاش دوباره آخرین نسخه را دریافت کنید.",
     "safety_nsfw_blocked": "درخواست مسدود شد: تولید محتوای غیراخلاقی یا مستهجن اکیداً ممنوع است.",
     "safety_deepfake_blocked": "درخواست مسدود شد: ساخت دیپ‌فیک یا سوءاستفاده از تصویر افراد اکیداً ممنوع است.",
     "safety_harm_blocked": "درخواست مسدود شد: درخواست‌های مرتبط با آسیب به خود، خشونت یا حملات سایبری ممنوع است.",

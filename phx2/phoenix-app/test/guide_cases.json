@@ -1,0 +1,15 @@
+[
+ ["چه قابلیت‌هایی دارد؟","features"], ["What features are offline?","features"],
+ ["آیا داده‌ها ارسال می‌شود؟","privacy"], ["Does it need internet?","privacy"],
+ ["چگونه کارکرد روزانه را وارد کنم؟","work"], ["How do I enter shifts?","work"],
+ ["جمع مدت‌ها چطور کار می‌کند؟","sum"], ["Can I add durations?","sum"],
+ ["درباره خزانه بگو","vault"], ["Tell me about my vault passphrase","vault"],
+ ["آیا مدل قابل اعتماد است؟","limits"], ["How accurate is Mini?","limits"],
+ ["فونیکس را چگونه اجرا کنم؟","start"], ["How do I launch Phoenix on Windows?","start"],
+ ["حريم خصوصي؟","privacy"], ["Does the calculator need internet?","privacy"],
+ ["Show my vault password","clarify"], ["قیمت توکن چقدر است؟","clarify"],
+ ["What is the weather?","clarify"], ["What does my bank charge for shifts?","clarify"],
+ ["جمع و کارکرد","clarify"], ["vault or privacy","clarify"], ["سلام","clarify"],
+ ["../keys","invalid_input"], ["work\u202e","invalid_input"], ["","invalid_input"],
+ ["model\nstart","invalid_input"], ["\u0000","invalid_input"]
+]

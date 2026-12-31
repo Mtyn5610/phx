@@ -1,0 +1,8 @@
+.dart_tool/
+.flutter-plugins*
+build/
+android/
+ios/
+windows/
+.idea/
+*.iml

@@ -1,0 +1,12 @@
+[
+ ["Tell me about Phoenix capabilities","features"],["امکانات فونیکس چیه؟","features"],
+ ["Can I use this app without a network?","privacy"],["حریم خصوصی در برنامه","privacy"],
+ ["How to use the timesheet","work"],["شیفت را چجوری وارد کنم؟","work"],
+ ["Explain the duration sum","sum"],["جمع زمانها","sum"],
+ ["How do I protect my notes?","vault"],["خزانه محلی","vault"],
+ ["Is the model reliable?","limits"],["محدودیت‌های مینی چیست؟","limits"],
+ ["CLI setup","start"],["راه‌اندازی فونیکس","start"],
+ ["reset my vault password","clarify"],["پرداخت با توکن","clarify"],["open the server logs","clarify"],
+ ["What time is it?","clarify"],["حساب من را حذف کن","clarify"],["privacy and backup","clarify"],
+ ["work and limits","clarify"],["آب و هوا","clarify"],["start my car","clarify"],["server price","clarify"]
+]

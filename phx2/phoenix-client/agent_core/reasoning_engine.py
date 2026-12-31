@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from typing import Any
+import re
 
 
 @dataclass
@@ -34,7 +35,8 @@ class MultiStepReasoningEngine:
             return "fitness_planning"
         if any(k in text for k in ["کد", "پایتون", "باگ", "اسکریپت", "api", "code", "python", "debug"]):
             return "coding_and_analysis"
-        if any(k in text for k in ["بازار", "بیت کوین", "طلا", "ارز", "خبر", "تحلیل بازار", "market", "crypto"]):
+        if (any(k in text for k in ("بازار", "بیت کوین", "بیت‌کوین", "بیتکوین", "طلا", "ارز", "خبر", "اخبار"))
+                or re.search(r"\b(?:markets?|crypto(?:currency|currencies)?|bitcoin|news|headlines?)\b", text)):
             return "market_research"
         return "general_assistant"
 
@@ -55,19 +57,24 @@ class MultiStepReasoningEngine:
         elif any(w in lower for w in ["خونه", "خانه", "home"]):
             updates["environment"] = "تمرین در خانه"
 
-        for d in ["2 روز", "۲ روز", "3 روز", "۳ روز", "4 روز", "۴ روز", "5 روز", "۵ روز", "6 روز", "۶ روز"]:
-            if d in lower:
-                updates["days_per_week"] = d
+        digits = lower.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
+        match = re.search(r"(?<!\d)([1-7])\s*(?:روز|days?)\b", digits)
+        if match:
+            updates["days_per_week"] = int(match.group(1))
 
-        if any(w in lower for w in ["آسیب", "دیسک", "زانو", "کمر", "شانه", "injury", "pain"]):
+        if any(w in lower for w in ["محدودیت ندارم", "آسیب ندارم", "آسیب‌دیدگی ندارم", "هیچ آسیب", "سالمم", "no injury", "no injuries"]) or lower.strip() in {"خیر", "نه", "no"}:
+            updates["injuries"] = "بدون آسیب اعلام‌شده"
+        elif any(w in lower for w in ["آسیب", "دیسک", "زانو", "کمر", "شانه", "injury", "pain"]):
             updates["injuries"] = text
-        elif any(w in lower for w in ["محدودیت ندارم", "آسیب ندارم", "سالمم", "خیر", "no injury"]):
-            updates.setdefault("injuries", "بدون آسیب اعلام‌شده")
 
         return updates
 
     def plan_turn(self, prompt: str, user_preferences: dict[str, Any]) -> ReasoningPlan:
         intent = self.detect_intent(prompt)
+        if prompt.strip().casefold() in {"لغو", "انصراف", "cancel", "stop"}:
+            intent = "general_assistant"
+        elif intent == "general_assistant" and user_preferences.get("_pending_intent") == "fitness_planning":
+            intent = "fitness_planning"
 
         if intent == "fitness_planning":
             profile = self._extract_known_fitness_info(prompt, user_preferences)
@@ -89,11 +96,9 @@ class MultiStepReasoningEngine:
             return ReasoningPlan(intent=intent, missing_fields=[], questions=[], steps=steps, ready_to_execute=True)
 
         if intent == "market_research":
-            steps = [
-                "جمع‌آوری داده‌های لحظه‌ای بازار و اخبار مرتبط",
-                "بررسی روندها و ارائه جمع‌بندی تحلیلی",
-            ]
-            return ReasoningPlan(intent=intent, missing_fields=[], questions=[], steps=steps, ready_to_execute=True)
+            # This chat has no connected observation source. Never suggest a live fetch.
+            return ReasoningPlan(intent=intent, missing_fields=[], questions=[],
+                                 steps=[], ready_to_execute=False)
 
         return ReasoningPlan(
             intent=intent,
@@ -106,6 +111,16 @@ class MultiStepReasoningEngine:
     def build_response(self, prompt: str, user_preferences: dict[str, Any]) -> AgentTurnResult:
         plan = self.plan_turn(prompt, user_preferences)
         memory_updates: dict[str, Any] = {}
+
+        if plan.intent == "market_research":
+            message = (
+                "در این گفت‌وگوی آفلاین منبع بازار یا خبر وصل نیست. "
+                "داده‌ای دریافت نشد و نمی‌توانم قیمت یا خبر روز را تأیید کنم."
+                if re.search(r"[آ-ی]", prompt) else
+                "No market or news source is connected to this offline chat. "
+                "No data was fetched. I cannot verify current prices or headlines."
+            )
+            return AgentTurnResult(message, plan)
 
         if plan.intent == "fitness_planning":
             profile = self._extract_known_fitness_info(prompt, user_preferences)
